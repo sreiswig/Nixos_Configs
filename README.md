@@ -64,3 +64,4 @@ installing onto the real disk. The Makefile target names are
 - [Hardware inventory convention](docs/hardware-inventory.md) — how we record exact hardware
 - [Testing](docs/TESTING.md) — VM builds and what CI runs
 - [Network self-heal](docs/network-self-heal.md) — AIServer reconnect and reboot policy
+- [Personal warehouse](docs/warehouse.md): Parquet + DuckDB on AIServer (Tailscale SSH, no public listener)
