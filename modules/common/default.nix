@@ -41,6 +41,22 @@
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   nixpkgs.config.allowUnfree = true;
 
+  # Weekly store maintenance. mkDefault so a host can keep its own window
+  # (sam_main still deletes paths older than 10d). Generations that are
+  # still on the system profile stay roots, so this does not drop boot
+  # entries. Optimise runs on a timer, not on every build.
+  nix.gc = {
+    automatic = lib.mkDefault true;
+    dates = lib.mkDefault "weekly";
+    randomizedDelaySec = lib.mkDefault "45min";
+    options = lib.mkDefault "--delete-older-than 14d";
+  };
+  nix.optimise = {
+    automatic = lib.mkDefault true;
+    dates = lib.mkDefault "weekly";
+    randomizedDelaySec = lib.mkDefault "45min";
+  };
+
   # Common Environment
   environment.variables.EDITOR = "nvim";
   environment.variables.VAULT_ADDR = "https://aiserver.tail93ec7d.ts.net/vault";
