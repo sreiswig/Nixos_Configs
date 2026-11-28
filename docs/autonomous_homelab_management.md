@@ -58,7 +58,7 @@ These agents will run on the target homelab machines, coordinated by the CI/CD o
 ### 2.3. Security Framework
 
 *   **Secrets Management:**
-    *   **Recommendation:** Formalize the use of `sops-nix` or `agenix` for managing sensitive configuration data (API keys, passwords, certificates). Ensure these tools are integrated into the NixOS configuration and are applied securely during `nixos-rebuild`.
+    *   **Recommendation:** Formalize the use of `sops-nix` or `agenix` for managing sensitive configuration data (API keys, passwords, certificates). The concrete plan is [secrets.md](./secrets.md) (sops-nix, not implemented yet). Ensure these tools are integrated into the NixOS configuration and are applied securely during `nixos-rebuild`.
     *   **CI/CD Security:** Ensure secrets required for deployment (e.g., SSH keys, API tokens) are securely managed by the CI/CD platform and not exposed in logs.
 
 *   **Access Control:**
