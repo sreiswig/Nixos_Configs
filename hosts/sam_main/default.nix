@@ -102,13 +102,9 @@
     noto-fonts-cjk-serif
   ];
 
-  # Garbage Collection (Override common if needed, but defaults are fine)
-  nix.gc = {
-    automatic = true;
-    randomizedDelaySec = "14m";
-    options = "--delete-older-than 10d";
-  };
-  
+  # Store GC is programs.nh.clean in modules/common (--keep 5 --keep-since 14d).
+  # Do not set nix.gc.automatic here; nh refuses to run if both are on.
+
   virtualisation.vmVariant = {
     virtualisation.cores = 4;
     virtualisation.memorySize = 8192;

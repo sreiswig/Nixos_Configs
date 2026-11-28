@@ -41,6 +41,31 @@
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   nixpkgs.config.allowUnfree = true;
 
+  # Weekly store maintenance. Do not use nix-collect-garbage
+  # --delete-older-than: that deletes system generations by age, including
+  # the last rollback target on a host that is rebuilt rarely.
+  # nh clean keeps the newest 5 generations and anything younger than 14d.
+  # nix.gc.automatic must stay off or nh refuses to enable clean.
+  nix.gc.automatic = lib.mkForce false;
+  programs.nh = {
+    enable = true;
+    clean = {
+      enable = true;
+      dates = "weekly";
+      extraArgs = "--keep 5 --keep-since 14d";
+    };
+  };
+  systemd.services.nh-clean.postStart = lib.mkDefault ''
+    /nix/var/nix/profiles/system/bin/switch-to-configuration boot
+  '';
+  systemd.timers.nh-clean.timerConfig.RandomizedDelaySec = lib.mkDefault "45min";
+  # Optimise is a timer, not auto-optimise-store on every build.
+  nix.optimise = {
+    automatic = lib.mkDefault true;
+    dates = lib.mkDefault "weekly";
+    randomizedDelaySec = lib.mkDefault "45min";
+  };
+
   # Common Environment
   environment.variables.EDITOR = "nvim";
   environment.variables.VAULT_ADDR = "https://aiserver.tail93ec7d.ts.net/vault";
