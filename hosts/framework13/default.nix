@@ -16,6 +16,11 @@
   services.my-opentelemetry.enable = false;
   services.my-opentelemetry.role = "agent";
 
+  # Power management is nixos-hardware's framework-13-7040-amd module,
+  # passed in from flake.nix (amd-pstate, power-profiles-daemon, fwupd).
+  # First boot of this module: `sudo nixos-rebuild test --flake .#framework13`
+  # (no new boot entry). Confirm password sudo still works, then switch.
+  # Rollback is the previous systemd-boot generation.
   networking.hostName = "framework13";
 
   # Specific Services
