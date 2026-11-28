@@ -27,6 +27,19 @@ unseal key or tokens.
 
 Tailscale auth keys, SSIDs, and passwords are not in this repo.
 
+## Public repository
+
+`sreiswig/Nixos_Configs` is public. Ciphertext committed here is
+permanent: git history keeps it, and anyone can copy it and try later
+if an age key leaks or a future break lands. Prefer a private flake
+input or a private repo for `secrets/aiserver.yaml`, and keep only
+public age keys in this repo.
+
+Moving a secret into sops is a rotation, not a copy. The plaintext has
+already sat on disk and in backups. Generate a new value, encrypt that,
+then delete the old file. Do not encrypt the current token and keep
+using it.
+
 ## Why sops-nix
 
 sops-nix decrypts during activation into the same kind of env file the
@@ -59,16 +72,35 @@ When Sam asks to turn this on:
              - *aiserver
    ```
 
-4. Encrypt a `secrets/aiserver.yaml` whose keys are the env vars those
-   files need. Commit only the encrypted file.
-5. On AIServer, set `sops.age.keyFile` to the host key outside the
-   store, and `sops.secrets` that write the Attic and Grafana env files
-   with the owner and mode those services already expect.
+4. Encrypt a `secrets/aiserver.yaml` whose keys are **new** values
+   (rotated), not a copy of the files already on disk. If the ciphertext
+   is committed, put it in the private source from the section above.
+   This public repo should get public keys only.
+5. On AIServer, derive age from the host SSH key so there is no second
+   private key file. The key stays on disk, mode `0400`, root-owned,
+   and never enters the Nix store:
+
+   ```nix
+   sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+   sops.secrets."atticd-env" = {
+     format = "dotenv";
+     owner = "atticd";
+     mode = "0400";
+   };
+   ```
+
+   Decrypted files are under `/run/secrets` (tmpfs). Same shape for
+   Grafana: owner `grafana`, mode `0400`. A separate
+   `sops.age.keyFile` is the fallback only, and that file is also root
+   and `0400`.
 6. Point `services.atticd.environmentFile` and
-   `services.my-monitoring.grafanaEnvFile` at the decrypted paths.
-7. `nixos-rebuild switch` on AIServer while logged in locally or over
-   an existing Tailscale session. Confirm Attic and Grafana start
-   before deleting the old plaintext env files.
+   `services.my-monitoring.grafanaEnvFile` at
+   `config.sops.secrets.<name>.path`, not at a path literal or
+   `pkgs.writeText`.
+7. `nixos-rebuild test` on AIServer over an existing Tailscale session,
+   with a root shell still open. Confirm Attic and Grafana start, then
+   `switch`. Rotate first. Delete the old plaintext env files only
+   after the new values work.
 8. Leave WiFi in NetworkManager. Leave Vault's unseal material out of
    sops unless Sam explicitly wants it there.
 
