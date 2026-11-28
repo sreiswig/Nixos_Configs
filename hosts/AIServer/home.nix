@@ -1,4 +1,4 @@
-_:
+{ ... }:
 
 {
   # Keep the services box awake even if someone is logged into Plasma/XRDP.

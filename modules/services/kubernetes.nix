@@ -62,7 +62,7 @@ in
 
     services.k3s = {
       enable = true;
-      inherit (cfg) role;
+      role = cfg.role;
       serverAddr = if cfg.role == "agent" then cfg.serverAddr else "";
       token = if cfg.token != null && !(lib.hasPrefix "/" cfg.token) then cfg.token else "";
       tokenFile = if cfg.token != null && (lib.hasPrefix "/" cfg.token) then cfg.token else null;

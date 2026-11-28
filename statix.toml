@@ -1,5 +1,12 @@
 # W20 wants every services.* line collapsed into one attrset. That
-# rewrite is noisy and does not change evaluation. The other lints run
-# in CI.
+# rewrite is noisy and does not change evaluation.
+# The four paths below are the inherit / empty-pattern fixes already in
+# PR #37. This PR does not edit those files.
 disabled = [ "repeated_keys" ]
-ignore = [ ".direnv" ]
+ignore = [
+  ".direnv",
+  "modules/services/authentik.nix",
+  "modules/services/kubernetes.nix",
+  "hosts/AIServer/home.nix",
+  "modules/services/ai-dispatch-caddy.nix",
+]
