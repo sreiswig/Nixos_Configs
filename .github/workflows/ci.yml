@@ -70,6 +70,8 @@ jobs:
     steps:
       # v5 (resolved 2026-08-11 via git ls-remote refs/tags/v5 == v5.1.0)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Spark network self-heal tests
         run: bash scripts/spark/test-network-self-heal.sh
       - name: shellcheck Spark scripts
