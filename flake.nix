@@ -505,7 +505,7 @@
             inherit system;
             modules = [
               ./modules/services/data-warehouse.nix
-              ({ ... }: {
+              (_: {
                 boot.isContainer = true;
                 system.stateVersion = "24.11";
                 users.users.sam.isNormalUser = true;
