@@ -10,6 +10,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
+    # Follow nixpkgs so this input does not pull a second nixpkgs.
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware/master";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, home-manager, plasma-manager, ... }@inputs:
@@ -56,8 +61,14 @@
           hostname = "sam_main";
         };
 
+        # 7040 AMD: hardware-configuration.nix has kvm-amd, and
+        # system.stateVersion 23.11 is the original install (not the
+        # 2025 AI 300 board). Plasma 6 + SDDM stay the desktop.
         framework13 = mkHost {
           hostname = "framework13";
+          modules = [
+            inputs.nixos-hardware.nixosModules.framework-13-7040-amd
+          ];
         };
 
         AIServer = mkHost {

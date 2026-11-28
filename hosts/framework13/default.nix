@@ -15,6 +15,8 @@
   services.my-opentelemetry.enable = false;
   services.my-opentelemetry.role = "agent";
 
+  # Power management is nixos-hardware's framework-13-7040-amd module,
+  # passed in from flake.nix (amd-pstate, power-profiles-daemon, fwupd).
   networking.hostName = "framework13";
 
   # Specific Services
