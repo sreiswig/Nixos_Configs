@@ -81,7 +81,7 @@
         };
 
         # Dedicated Incus personal-cloud plane (Slice A). Stub hardware until Sam assigns a box.
-        # Not in CI build matrix yet — replace hardware-configuration.nix before first switch.
+        # CI evaluates this attr. Replace hardware-configuration.nix before the first switch.
         incus_cloud = mkHost {
           hostname = "incus_cloud";
         };
@@ -90,5 +90,22 @@
           hostname = "dad_nas";
         };
       };
+
+      # `nix flake check` builds these. Each one instantiates that host's
+      # toplevel derivation and then drops the build dependency, so the
+      # check does not build the NixOS system closure.
+      checks.${system} = nixpkgs.lib.mapAttrs' (
+        name: cfg:
+        nixpkgs.lib.nameValuePair "eval-nixos-${name}" (
+          nixpkgs.legacyPackages.${system}.runCommand "eval-nixos-${name}"
+            {
+              toplevel = builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath;
+            }
+            ''
+              test -n "$toplevel"
+              printf '%s\n' "$toplevel" > "$out"
+            ''
+        )
+      ) self.nixosConfigurations;
     };
 }

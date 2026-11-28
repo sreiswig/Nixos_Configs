@@ -97,8 +97,7 @@ We have configured a GitHub Actions workflow (`.github/workflows/ci.yml`) that a
 
 It performs the following checks:
 1.  **Flake Check:** Verifies syntax and dependency resolution (with a committed `flake.lock`).
-2.  **Dry Build:** Compiles the system configuration for a **three-host matrix**: `sam-main`, `framework13`, and `AIServer` (`fail-fast: false` so one host failure does not cancel the others).
-
-`asus_rog_1070` and `dad_nas` remain in the flake but are **intentionally excluded** from the CI matrix for now.
+2.  **Dry Build:** Evaluates the toplevel derivation for **every** `nixosConfiguration`: `sam-main`, `framework13`, `AIServer`, `asus_rog_1070`, `dad_nas`, and `incus_cloud` (`fail-fast: false`). This is `nix build --dry-run`. It does not build or switch the system. `incus_cloud` is a disk stub; do not `nixos-rebuild switch` it.
+3.  **Host eval checks:** `nix flake check` also builds `checks.x86_64-linux.eval-nixos-<host>`, which instantiates each toplevel derivation without building the closure.
 
 You can view the status of these checks in the "Actions" tab of your GitHub repository.
