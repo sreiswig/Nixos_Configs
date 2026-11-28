@@ -35,27 +35,47 @@ each machine.
 
 Keeping 22 on both paths means not setting `listenAddresses`.
 
-## Why this is not a firewall narrowing
+## Proposed shape (not applied)
 
-To stop sshd from opening 22 everywhere, a later change has to set
-`services.openssh.openFirewall = false` and then allow TCP 22 again on
-each path that must keep working:
+Do not trust all of `tailscale0`. That opens every port on the tailnet.
+dad_nas also serves Jellyfin and Immich, so a broad trust is the wrong
+default there. A later PR, one host at a time, would look like this
+and nothing else:
 
-- the LAN interface, by name, in `networking.firewall.interfaces`
-- `tailscale0`, either as a trusted interface or with its own TCP 22
-  rule
+```nix
+services.openssh.openFirewall = false;
+networking.firewall.allowedTCPPorts = [ ];
+networking.firewall.interfaces."tailscale0".allowedTCPPorts = [ 22 ];
+networking.firewall.interfaces."<lan-nic>".allowedTCPPorts = [ 22 ];
+```
 
-The generated hardware files do not give a stable "this is the LAN
-NIC Sam uses" name that is safe to hard-code. A wrong name leaves LAN
-SSH closed. Trusting all of `tailscale0` also opens every port on the
-tailnet, not just 22.
+`<lan-nic>` is the name from `ip -br addr` on that boot, not a name
+copied out of `hardware-configuration.nix`. Tailscale gets SSH only.
+If something is listening on 3389 and it should stay on the tailnet,
+add `3389` to the `tailscale0` list only, not to the global list and
+not to the LAN NIC, unless sundevil45 still needs LAN RDP.
 
 Removing 22 from `allowedTCPPorts` alone does nothing while
-`openFirewall` stays true.
+`openFirewall` stays true. This proposal sets `openFirewall` false and
+puts 22 back on the two interfaces that must keep working.
 
-Closing 3389 on dad_nas would not, by itself, drop SSH. It might drop
-remote desktop if that port is how the NAS is reached. That is not
-confirmed from this repo, so it stays open.
+## Pre-check before any of that Nix exists
+
+On dad_nas, with a root shell that you do not close:
+
+```bash
+ss -tlnp | grep ':3389 ' || echo 'nothing listens on 3389'
+ss -tlnp | grep ':22 '
+ip -br addr
+test -s /home/sam/.ssh/authorized_keys && echo 'sam key present'
+test -s /home/sundevil45/.ssh/authorized_keys && echo 'sundevil45 key present' || echo 'sundevil45 has no authorized_keys'
+```
+
+`sundevil45` is in `wheel` on dad_nas. If that account uses SSH or RDP
+from the LAN, dropping LAN 22 or 3389 removes that path. Ask before
+scoping. If nothing listens on 3389, taking it off the global list
+does not hide a live service. If something listens, leave it until the
+tailnet-only rule above is tested.
 
 ## When a code change is safe
 
@@ -72,11 +92,9 @@ tailscale ip -4
 From another machine, SSH to the LAN address and to the Tailscale
 address. Both must succeed.
 
-Then `nixos-rebuild test` (not `switch`) with:
-
-- `openFirewall = false`
-- TCP 22 allowed on the LAN interface you just printed
-- TCP 22 allowed on `tailscale0`
+Then `nixos-rebuild test` (not `switch`) with the snippet above, using
+the LAN NIC name you just printed. `tailscale0` allows TCP 22 only,
+unless the 3389 pre-check said RDP must stay on the tailnet.
 
 From the second machine, SSH both addresses again. Also check that
 `sudo` still works in a second root shell. Only then `switch`.
