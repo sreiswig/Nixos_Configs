@@ -48,8 +48,11 @@ From another tailnet node, open
   enabled. AIServer's Caddy proxies those names at the tailnet IPs
   recorded in `hosts/AIServer/default.nix`.
 - Users: `sundevil45` and `sam`, both in `wheel`.
-- The firewall allows TCP 22 and 3389. This runbook does not close
-  those ports.
+- The firewall allows TCP 22 and 3389 on **all interfaces**. This
+  runbook does not close them. Follow-up, not this change: any scoping
+  must leave port 22 reachable on the LAN and on Tailscale. Do not bind
+  sshd to a single address until both paths are checked from another
+  machine. Port 3389 is the same follow-up.
 - `services.homelab-ceph` is imported and left disabled.
 
 ## asus_rog_1070
@@ -57,7 +60,9 @@ From another tailnet node, open
 - Attribute `asus_rog_1070`, hostname `asus-rog-1070`.
 - NVIDIA plus Ollama. Plasma 6 and SDDM are configured in the host
   file (it does not import `modules/desktop`).
-- The firewall allows TCP 22.
+- The firewall allows TCP 22 on **all interfaces**. Follow-up, not this
+  change: keep port 22 reachable on the LAN and on Tailscale. Do not
+  bind sshd to one address here.
 
 ## incus_cloud
 

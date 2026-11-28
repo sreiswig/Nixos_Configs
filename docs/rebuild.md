@@ -51,16 +51,44 @@ The Makefile targets `build-sam-main`, `build-framework13`,
 `build-aiserver`, `build-dad_nas`, and `build-asus_rog_1070` do the
 same for those attributes.
 
-## 3. Switch
+## 3. Test, then switch
 
-On the machine that should boot this config:
+For a change that touches SSH, the firewall, sudo, or the display
+manager, activate it without making it the boot default. This flake
+does not declare `authorizedKeys`. Remote SSH uses the key file already
+on the machine. Check that before a keys-only change.
+
+```bash
+test -s ~/.ssh/authorized_keys && echo 'key present' || echo 'NO KEY: do not enable keys-only remotely'
+sudo nixos-rebuild test --flake .#<attr>
+```
+
+Keep a root shell open in a second terminal (`sudo -i`). From a new
+login shell:
+
+```bash
+sudo -k && sudo true
+ss -tlnp | grep ':22 '
+tailscale status
+```
+
+When those succeed, make the generation the boot default:
 
 ```bash
 sudo nixos-rebuild switch --flake .#<attr>
 ```
 
-`make switch` runs that for the attribute `make current-host` resolved.
-`nh os switch` is the same idea if `nh` is already on `PATH`.
+If they fail, reboot. `test` is not the boot menu entry, so the machine
+comes back on the previous generation. From a generation that still
+works:
+
+```bash
+sudo nixos-rebuild switch --rollback
+```
+
+A routine package change can go straight to `switch`. `make switch`
+does that for the attribute `make current-host` resolved. `nh os switch`
+is the same idea if `nh` is already on `PATH`.
 
 ## 4. What not to run
 
