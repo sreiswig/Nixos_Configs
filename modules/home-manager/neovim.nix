@@ -1,68 +1,16 @@
-{ config, pkgs, ... }:
+{ pkgs, ... }:
 
 let
   netcoredbg = "${pkgs.netcoredbg}/bin/netcoredbg";
 in
 {
-  # 1. (Legacy) Consistent LunarVim Configuration for all hosts
-  # Note: lvim is deprecated and removed from nixpkgs.
-  # xdg.configFile."lvim/config.lua".text = ''
-  #   -- Read the docs: https://www.lunarvim.org/docs/configuration
-  #   -- Example configs: https://github.com/LunarVim/starter.lvim
-  #   
-  #   local dap = require('dap')
-  #
-  #   lvim.transparent_window = true
-  #   lvim.format_on_save.enabled = true
-  #   lvim.builtin.indentlines.active = false
-  #
-  #   lvim.plugins = {
-  #     {
-  #       'mfussenegger/nvim-dap-python',
-  #       'nvim-neotest/neotest',
-  #       'nvim-neotest/neotest-python',
-  #       'Julian/lean.nvim',
-  #       event = { 'BufReadPre *.lean', 'BufNewFile *.lean' },
-  #
-  #       dependencies = {
-  #         'neovim/nvim-lspconfig',
-  #         'nvim-lua/plenary.nvim',
-  #       },
-  #
-  #       opts = {
-  #         lsp = {},
-  #         mappings = true,
-  #       }
-  #     },
-  #   }
-  #
-  #   dap.adapters.coreclr = {
-  #     type = 'executable',
-  #     command = '${netcoredbg}',
-  #     args = { '--interpreter=vscode' }
-  #   }
-  #
-  #   dap.configurations.cs = {
-  #     {
-  #       type = "coreclr",
-  #       name = "launch - netcoredbg",
-  #       request = "launch",
-  #       program = function()
-  #         return vim.fn.input('Path to dll', vim.fn.getcwd() .. '/bin/Debug/', 'file')
-  #       end,
-  #     },
-  #   }
-  #
-  #   require('dap-python').setup()
-  # '';
-
-  # 2. Bare Neovim Configuration mimicking LunarVim
+  # LunarVim was removed from nixpkgs. This is Neovim with a similar plugin set.
   programs.neovim = {
     enable = true;
     defaultEditor = true; # Set as main editor
     viAlias = true;
     vimAlias = true;
-    
+
     plugins = with pkgs.vimPlugins; [
       # Core "IDE" plugins (mimicking lvim base)
       nvim-lspconfig
@@ -77,7 +25,7 @@ in
       which-key-nvim
       nvim-tree-lua
       nvim-web-devicons
-      
+
       # UI Enhancements (LunarVim style)
       lualine-nvim
       bufferline-nvim
@@ -86,7 +34,7 @@ in
       toggleterm-nvim
       project-nvim
       none-ls-nvim
-      
+
       # User specific plugins
       nvim-dap
       nvim-dap-python
@@ -98,19 +46,19 @@ in
     ];
 
     extraPackages = with pkgs; [
-      fd          # for telescope
-      ripgrep     # for telescope live grep
+      fd # for telescope
+      ripgrep # for telescope live grep
       tree-sitter # for treesitter
-      nodejs      # for node provider
-      lean4       # for lean.nvim (provides lake)
+      nodejs # for node provider
+      lean4 # for lean.nvim (provides lake)
       python3Packages.pynvim # for python provider
-      
+
       # LSP Servers
-      nil         # Nix
-      pyright     # Python
+      nil # Nix
+      pyright # Python
       lua-language-server
       typescript-language-server
-      marksman    # Markdown
+      marksman # Markdown
 
       # Formatters/Linters (for none-ls)
       stylua
@@ -142,7 +90,7 @@ in
       vim.opt.shiftwidth = 2
       vim.opt.tabstop = 2
       vim.opt.expandtab = true
-      
+
       -- Catppuccin Theme
       require("catppuccin").setup({
           flavour = "mocha",
@@ -179,7 +127,7 @@ in
         highlight = { enable = true },
         indent = { enable = true },
       }
-      
+
       -- Lualine
       require('lualine').setup {
         options = { theme = 'catppuccin' }
@@ -373,7 +321,7 @@ in
 
       -- DAP Setup
       local dap = require('dap')
-      
+
       dap.adapters.coreclr = {
         type = 'executable',
         command = '${netcoredbg}',
@@ -399,7 +347,7 @@ in
           require("neotest-python"),
         },
       })
-      
+
       -- Lean
       require('lean').setup{
         lsp = {},

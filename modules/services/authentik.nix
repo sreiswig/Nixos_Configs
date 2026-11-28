@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+{ config, lib, ... }:
 
 let
   cfg = config.services.my-authentik;
@@ -6,7 +6,7 @@ in
 {
   options.services.my-authentik = {
     enable = lib.mkEnableOption "Authentik Identity Provider";
-    
+
     domain = lib.mkOption {
       type = lib.types.str;
       default = "auth.tail93ec7d.ts.net";
@@ -23,7 +23,7 @@ in
   config = lib.mkIf cfg.enable {
     services.authentik = {
       enable = true;
-      environmentFile = cfg.environmentFile;
+      inherit (cfg) environmentFile;
       settings = {
         email = {
           host = "smtp.example.com";
@@ -47,10 +47,12 @@ in
     services.postgresql = {
       enable = true;
       ensureDatabases = [ "authentik" ];
-      ensureUsers = [{
-        name = "authentik";
-        ensureDBOwnership = true;
-      }];
+      ensureUsers = [
+        {
+          name = "authentik";
+          ensureDBOwnership = true;
+        }
+      ];
     };
 
     # Open firewall for Caddy to talk to Authentik (if needed locally)

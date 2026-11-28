@@ -1,4 +1,9 @@
-{ config, pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
 with lib;
 
@@ -8,7 +13,7 @@ in
 {
   options.services.my-monitoring = {
     enable = mkEnableOption "Central Monitoring Stack (Prometheus + Grafana)";
-    
+
     grafanaDomain = mkOption {
       type = types.str;
       default = "aiserver.tail93ec7d.ts.net";
@@ -29,48 +34,54 @@ in
       scrapeConfigs = [
         {
           job_name = "otel-collector";
-          static_configs = [{
-            targets = [ "127.0.0.1:8889" ];
-          }];
+          static_configs = [
+            {
+              targets = [ "127.0.0.1:8889" ];
+            }
+          ];
         }
       ];
     };
 
     services.loki = {
       enable = true;
-      configFile = pkgs.writeText "loki.yaml" (builtins.toJSON {
-        auth_enabled = false;
-        server = {
-          http_listen_port = 3100;
-        };
-        common = {
-          ring = {
-            instance_addr = "127.0.0.1";
-            kvstore.store = "inmemory";
+      configFile = pkgs.writeText "loki.yaml" (
+        builtins.toJSON {
+          auth_enabled = false;
+          server = {
+            http_listen_port = 3100;
           };
-          replication_factor = 1;
-          path_prefix = "/var/lib/loki";
-          storage.filesystem = {
-            chunks_directory = "/var/lib/loki/chunks";
-            rules_directory = "/var/lib/loki/rules";
+          common = {
+            ring = {
+              instance_addr = "127.0.0.1";
+              kvstore.store = "inmemory";
+            };
+            replication_factor = 1;
+            path_prefix = "/var/lib/loki";
+            storage.filesystem = {
+              chunks_directory = "/var/lib/loki/chunks";
+              rules_directory = "/var/lib/loki/rules";
+            };
           };
-        };
-        schema_config.configs = [{
-          from = "2020-10-24";
-          store = "tsdb";
-          object_store = "filesystem";
-          schema = "v13";
-          index = {
-            prefix = "index_";
-            period = "24h";
+          schema_config.configs = [
+            {
+              from = "2020-10-24";
+              store = "tsdb";
+              object_store = "filesystem";
+              schema = "v13";
+              index = {
+                prefix = "index_";
+                period = "24h";
+              };
+            }
+          ];
+          limits_config = {
+            allow_structured_metadata = true;
+            reject_old_samples = true;
+            reject_old_samples_max_age = "168h";
           };
-        }];
-        limits_config = {
-          allow_structured_metadata = true;
-          reject_old_samples = true;
-          reject_old_samples_max_age = "168h";
-        };
-      });
+        }
+      );
     };
 
     services.grafana = {
@@ -84,7 +95,7 @@ in
           serve_from_sub_path = true;
         };
         security = {
-          secret_key = "$__file{${toString cfg.grafanaEnvFile}}"; 
+          secret_key = "$__file{${toString cfg.grafanaEnvFile}}";
         };
       };
       provision = {
@@ -105,6 +116,8 @@ in
       };
     };
 
-    systemd.services.grafana.serviceConfig.EnvironmentFile = mkIf (cfg.grafanaEnvFile != null) [ cfg.grafanaEnvFile ];
+    systemd.services.grafana.serviceConfig.EnvironmentFile = mkIf (cfg.grafanaEnvFile != null) [
+      cfg.grafanaEnvFile
+    ];
   };
 }

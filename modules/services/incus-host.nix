@@ -1,7 +1,12 @@
 # Incus personal-cloud daemon (Slice A).
 # Default off. Enable only on the dedicated host (hosts/incus_cloud) — never AIServer / Spark.
 # Preseed creates/updates entities but does NOT delete (nixpkgs / Incus behavior).
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.services.my-incus-host;

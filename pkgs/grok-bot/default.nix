@@ -38,7 +38,7 @@
   xdg-utils,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "grok-bot";
   version = "1.3.0";
 
@@ -136,4 +136,4 @@ stdenv.mkDerivation (finalAttrs: {
     mainProgram = "grok-bot";
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
-})
+}
