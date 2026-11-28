@@ -1,4 +1,6 @@
 # Dependabot: keep GitHub Actions up to date (weekly).
+# flake.lock is not a Dependabot ecosystem. The Monday workflow
+# .github/workflows/update-flake-lock.yml opens a PR for that.
 version: 2
 updates:
   - package-ecosystem: "github-actions"

@@ -1,0 +1,32 @@
+# Opens a pull request that refreshes flake.lock. Does not merge and
+# does not nixos-rebuild. See docs/flake-updates.md.
+name: Update flake.lock
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monday 17:00 UTC, after the Monday SBOM cron.
+    - cron: "0 17 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # v29 — creates or updates one PR. No merge step.
+      - uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
+        with:
+          pr-title: "flake.lock: update inputs"
+          commit-msg: "flake.lock: update inputs"
+          pr-body: |
+            Automated flake.lock refresh. Review the lock diff. Do not merge until CI is green.
+
+            GitHub does not run Actions on a pull request opened by this token. Close and reopen the PR to start CI.
+
+            This workflow never merges and never switches a machine. See docs/flake-updates.md.
