@@ -56,6 +56,10 @@ installing onto the real disk. The Makefile target names are
 ## Docs
 
 - [Homelab inventory](docs/inventory.md) — hosts, roles, MagicDNS (incl. Spark/Windows)
+- [Hosts](docs/hosts.md) — flake attribute, hostname, and whether to switch it
+- [Rebuild](docs/rebuild.md) — dry-run, `nixos-rebuild test`, then switch
+- [Workstation runbook](docs/runbooks/workstation.md) — sam-main and framework13
+- [Homelab runbook](docs/runbooks/homelab.md) — AIServer, dad_nas, asus_rog_1070
 - [Remote access](docs/remote-access/README.md) — Tailscale self-heal for AIServer, Spark, and Windows
 - [Hardware inventory convention](docs/hardware-inventory.md) — how we record exact hardware
 - [Testing](docs/TESTING.md) — VM builds and what CI runs
