@@ -64,6 +64,7 @@
         # 7040 AMD: hardware-configuration.nix has kvm-amd, and
         # system.stateVersion 23.11 is the original install (not the
         # 2025 AI 300 board). Plasma 6 + SDDM stay the desktop.
+        # Apply with `nixos-rebuild test` before `switch` (kernel params).
         framework13 = mkHost {
           hostname = "framework13";
           modules = [
