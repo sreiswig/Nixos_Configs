@@ -1,6 +1,8 @@
 {
   lib,
+  pkg-config,
   rustPlatform,
+  sqlite,
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -17,6 +19,11 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoLock.lockFile = ./Cargo.lock;
+
+  # nixpkgs points libsqlite3-sys at pkg-config, so the bundled feature
+  # still links -lsqlite3.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ sqlite ];
 
   meta = {
     description = "Append-only Parquet loader for personal_groktor health metrics";
