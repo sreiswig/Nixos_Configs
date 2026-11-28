@@ -82,9 +82,8 @@ From the second machine, SSH both addresses again. Also check that
 `sudo` still works in a second root shell. Only then `switch`.
 
 If either SSH path fails during `test`, reboot. `test` is not the boot
-default. See [boot-rollback.md](./boot-rollback.md) once that note is
-on `main`. Until then: `sudo nixos-rebuild switch --rollback` from a
-generation that still works.
+default. From a generation that still works:
+`sudo nixos-rebuild switch --rollback`.
 
 Do not fold this into a change that also sets
 `KbdInteractiveAuthentication = false` unless
