@@ -9,6 +9,7 @@
 
     # Local Configuration
     ./hardware-configuration.nix
+    ../../modules/security/workstation-baseline.nix
   ];
 
   # Disabled until the Cyber-SOC pipeline is actually wired (AI Server + Loki/LLM).
