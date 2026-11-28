@@ -54,6 +54,23 @@
             }
           ] ++ modules;
         };
+
+      # Instantiate each host without building the system closure.
+      # #34 adds warehouse and warehouse-secret-paths in the `//` set
+      # below so checks.${system} stays one definition.
+      evalChecks = nixpkgs.lib.mapAttrs' (
+        name: cfg:
+        nixpkgs.lib.nameValuePair "eval-nixos-${name}" (
+          nixpkgs.legacyPackages.${system}.runCommand "eval-nixos-${name}"
+            {
+              toplevel = builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath;
+            }
+            ''
+              test -n "$toplevel"
+              printf '%s\n' "$toplevel" > "$out"
+            ''
+        )
+      ) self.nixosConfigurations;
     in
     {
       nixosConfigurations = {
@@ -91,21 +108,12 @@
         };
       };
 
-      # `nix flake check` builds these. Each one instantiates that host's
-      # toplevel derivation and then drops the build dependency, so the
-      # check does not build the NixOS system closure.
-      checks.${system} = nixpkgs.lib.mapAttrs' (
-        name: cfg:
-        nixpkgs.lib.nameValuePair "eval-nixos-${name}" (
-          nixpkgs.legacyPackages.${system}.runCommand "eval-nixos-${name}"
-            {
-              toplevel = builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath;
-            }
-            ''
-              test -n "$toplevel"
-              printf '%s\n' "$toplevel" > "$out"
-            ''
-        )
-      ) self.nixosConfigurations;
+      # Single checks.${system}. Put #34's warehouse checks in the
+      # right-hand set when rebasing so the two PRs do not both assign
+      # checks.x86_64-linux.
+      checks.${system} = evalChecks // {
+        # warehouse = ...;
+        # warehouse-secret-paths = ...;
+      };
     };
 }
