@@ -27,8 +27,15 @@ Spark and Windows are in the inventory and are not flake hosts.
 ```bash
 make current-host
 nix build .#nixosConfigurations.<attr>.config.system.build.toplevel --dry-run
+# SSH, firewall, sudo, or the display manager: test first (not a boot entry).
+# A reboot returns the previous generation. Then switch.
+sudo nixos-rebuild test --flake .#<attr>
 sudo nixos-rebuild switch --flake .#<attr>
 ```
+
+A routine package change can skip `test` and `switch` directly. Do not
+`boot` and reboot for a network change. That makes the new generation
+the boot default.
 
 `make switch` switches the detected host. `make upgrade` updates every
 flake input and then switches. Read `git diff flake.lock` before you
