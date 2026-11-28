@@ -63,8 +63,9 @@ test -s ~/.ssh/authorized_keys && echo 'key present' || echo 'NO KEY: do not ena
 sudo nixos-rebuild test --flake .#<attr>
 ```
 
-Keep a root shell open in a second terminal (`sudo -i`). From a new
-login shell:
+Keep a root shell open in a second terminal (`sudo -i`). From another
+machine, SSH to the LAN address and to the Tailscale address. On the
+host:
 
 ```bash
 sudo -k && sudo true
@@ -78,17 +79,26 @@ When those succeed, make the generation the boot default:
 sudo nixos-rebuild switch --flake .#<attr>
 ```
 
-If they fail, reboot. `test` is not the boot menu entry, so the machine
-comes back on the previous generation. From a generation that still
-works:
+If `test` is bad, reboot. `test` is not a boot entry, so the previous
+generation returns. From a generation that still works:
 
 ```bash
 sudo nixos-rebuild switch --rollback
 ```
 
+Do not `nixos-rebuild boot` and reboot for a network, SSH, or firewall
+change. After `boot`, that generation is the boot default, so a power
+cycle brings the broken config back. `boot` plus reboot is only for a
+kernel or bootloader change, and only with console or KVM access.
+
 A routine package change can go straight to `switch`. `make switch`
 does that for the attribute `make current-host` resolved. `nh os switch`
 is the same idea if `nh` is already on `PATH`.
+
+Weekly store cleanup is `nh clean` with `--keep 5 --keep-since 14d`
+(`programs.nh.clean`). It does not use
+`nix-collect-garbage --delete-older-than`, which deletes old system
+generations by age.
 
 ## 4. What not to run
 
