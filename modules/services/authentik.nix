@@ -23,7 +23,7 @@ in
   config = lib.mkIf cfg.enable {
     services.authentik = {
       enable = true;
-      environmentFile = cfg.environmentFile;
+      inherit (cfg) environmentFile;
       settings = {
         email = {
           host = "smtp.example.com";

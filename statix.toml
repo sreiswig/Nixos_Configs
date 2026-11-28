@@ -1,0 +1,5 @@
+# W20 wants every services.* line collapsed into one attrset. That
+# rewrite is noisy and does not change evaluation. The other lints run
+# in CI.
+disabled = [ "repeated_keys" ]
+ignore = [ ".direnv" ]
