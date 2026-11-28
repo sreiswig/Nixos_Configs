@@ -28,6 +28,8 @@ jobs:
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # v23 — prefer release tag over tip-of-main
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - run: nix flake check
@@ -41,11 +43,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Three hosts only for now; asus_rog_1070 and dad_nas are intentionally excluded.
-        host: [sam-main, framework13, AIServer]
+        # Every nixosConfiguration. Dry-run evaluates the toplevel
+        # derivation and asks the cache about it; it does not build
+        # the system closure. incus_cloud is a disk stub: eval only,
+        # do not nixos-rebuild switch it.
+        host:
+          - sam-main
+          - framework13
+          - AIServer
+          - asus_rog_1070
+          - dad_nas
+          - incus_cloud
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # v23 — prefer release tag over tip-of-main
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - name: Dry-run Build
