@@ -19,18 +19,41 @@ make current-host
 nix build .#nixosConfigurations.<attr>.config.system.build.toplevel --dry-run
 ```
 
-Build a generation without activating it:
+Remote changes, and anything that touches networking, SSH, the
+firewall, sudo, or the display manager, use `test` first. `test`
+activates the new system now and does **not** make it the boot
+default. A reboot or power cycle returns the previous generation.
 
 ```bash
-sudo nixos-rebuild boot --flake .#<attr>
+sudo nixos-rebuild test --flake .#<attr>
 ```
 
-`boot` installs the generation and updates the bootloader, and leaves
-the running system alone until the next reboot. `switch` activates it
-now. Prefer `boot` plus a reboot when you are remote and a broken
-userspace would lock you out of the session you are in.
+Keep a root shell open (`sudo -i`) in a second terminal. From another
+machine, SSH to the LAN address and the Tailscale address. Then:
 
-Merging a pull request does not do either of those.
+```bash
+sudo -k && sudo true
+ss -tlnp | grep ':22 '
+tailscale status
+```
+
+When that succeeds, make it the boot default:
+
+```bash
+sudo nixos-rebuild switch --flake .#<attr>
+```
+
+If it fails, reboot. The previous generation comes back because `test`
+never became the boot entry. From a generation that still works you can
+also run `sudo nixos-rebuild switch --rollback`.
+
+Use `nixos-rebuild boot` plus a reboot only for a change you cannot
+activate live (kernel or bootloader), and only when you have the
+console or the out-of-band KVM. After `boot`, the new generation is
+the boot default, so a bad network config comes back on every power
+cycle.
+
+Merging a pull request does not activate anything.
 
 ## If the new generation is bad
 
@@ -57,14 +80,26 @@ sudo nix-env --list-generations -p /nix/var/nix/profiles/system
 `/nix/var/nix/profiles/system` is the generation that is current.
 `system-*-link` entries are the older ones.
 
-## What garbage collection does not do
+## Garbage collection and generations
 
-Store GC deletes paths that are not roots. A generation that is still
-on the system profile is a root. Deleting old store paths does not
-remove that generation from the boot menu.
+Plain `nix-collect-garbage` deletes store paths that are not roots. A
+generation still on the system profile is a root, so that command does
+not remove it.
 
-Deleting generations is separate, and it is how you throw away the
-rollback target:
+`nix-collect-garbage --delete-older-than 14d` is different. It also
+deletes system profile generations older than 14 days, all but the
+current one. A host that is rebuilt rarely can lose its only rollback
+target. This flake does not schedule that flag.
+
+Weekly cleanup is `nh clean all --keep 5 --keep-since 14d`
+(`programs.nh.clean` in `modules/common`). That keeps the newest five
+generations and anything younger than 14 days, then collects store
+paths nothing references. `nix.gc.automatic` is off so the two cleaners
+do not both run. After `nh-clean`, the unit runs
+`switch-to-configuration boot` so the systemd-boot menu is not left
+pointing at a deleted closure.
+
+Deleting generations by hand is how you throw a rollback target away:
 
 ```bash
 sudo nix-env --delete-generations +5 -p /nix/var/nix/profiles/system
@@ -72,21 +107,23 @@ sudo nixos-rebuild boot --flake .#<attr>
 ```
 
 `+5` means "older than the newest five". Do that only when those five
-include a boot you trust. Then run GC if you want the unreferenced
-store paths gone.
+include a boot you trust. The `boot` at the end refreshes the menu.
+Run it after any manual thinning, not only after the command above.
 
 ## Remote machines
 
 AIServer, dad_nas, and the desktops are reached over Tailscale. A bad
-switch can take down the network path you used to get in. For those:
+activation can take down the path you used to get in. For those:
 
 1. Dry-run.
-2. `nixos-rebuild boot` rather than `switch` when the change touches
-   networking, the firewall, SSH, or the display manager.
-3. Reboot, and confirm SSH from another tailnet node before you rely
-   on the new generation.
-4. If it does not come back, use the boot menu or the out-of-band KVM.
-   This repo cannot press that for you.
+2. `nixos-rebuild test` when the change touches networking, the
+   firewall, SSH, sudo, or the display manager. Do not `boot` and
+   reboot for that. `test` is not the boot default.
+3. From another machine, SSH over the LAN address and over Tailscale.
+4. Only then `nixos-rebuild switch`.
+5. If `test` is bad, reboot. The previous generation returns. If the
+   machine does not come back at all, use the out-of-band KVM. This
+   repo cannot press that for you.
 
 Network self-heal on AIServer can reboot the box. Read
 [network-self-heal.md](./network-self-heal.md) before changing that.
