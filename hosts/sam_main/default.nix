@@ -25,6 +25,10 @@
   # Hyprland is an optional SDDM session. Plasma 6 + SDDM (modules/desktop) stays default.
   # Session config is managed by home-manager (hosts/sam_main/home.nix → hyprland.lua).
   programs.hyprland.enable = true;
+  # plasma6 sets defaultSession with mkDefault. A normal-priority value here
+  # wins over that, and over any later mkDefault that would pick Hyprland.
+  # The SDDM menu still lists both "plasma" and "hyprland".
+  services.displayManager.defaultSession = "plasma";
   environment.sessionVariables = {
     NIXOS_OZONE_WL = "1";
     LIBVA_DRIVER_NAME = "nvidia";
