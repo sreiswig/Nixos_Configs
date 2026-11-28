@@ -65,7 +65,7 @@ gh --version
 lazygit --version
 
 # Env Check
-echo $EDITOR        # Should be 'lvim'
+echo $EDITOR        # Should be 'nvim'
 echo $VAULT_ADDR    # Should be 'https://aiserver.tail93ec7d.ts.net/vault'
 ```
 
