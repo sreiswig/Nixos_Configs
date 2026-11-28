@@ -9,6 +9,7 @@
 
     # Local Configuration
     ./hardware-configuration.nix
+    ../../modules/workstation/sam.nix
     ../../modules/security/workstation-baseline.nix
   ];
 
@@ -29,25 +30,17 @@
   virtualisation.docker.enable = true;
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
-  # User Packages specific to this host
+  # User Packages specific to this host.
+  # hugo, remmina, vscode, krohnkite, grok-*, git-lfs, fprintd: modules/workstation/sam.nix.
+  # Konsole and Dolphin come from modules/desktop.
   users.users.sam.extraGroups = [ "docker" ];
   users.users.sam.packages = with pkgs; [
-     fprintd
-     cbmc
-     kdePackages.konsole
-     hugo
-     remmina
-     vscode-fhs
-     kdePackages.dolphin
-     kdePackages.krohnkite
-     lynx
-     conda
-     catppuccin-sddm
-     kdePackages.qtwayland
-     zoom-us
-     grok-build
-     grok-bot
-     git-lfs
+    cbmc
+    lynx
+    conda
+    catppuccin-sddm
+    kdePackages.qtwayland
+    zoom-us
   ];
   
   system.stateVersion = "23.11";

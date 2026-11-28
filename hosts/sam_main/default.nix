@@ -12,6 +12,7 @@
     # Local Configuration
     ./hardware-configuration.nix
     ./docker.nix
+    ../../modules/workstation/sam.nix
     ../../modules/security/workstation-baseline.nix
   ];
 
@@ -58,22 +59,18 @@
   
   # User Packages specific to this host
   users.users.sam.extraGroups = [ "kvm" "libvirtd" ];
+  # Shared with framework13 via modules/workstation/sam.nix.
   users.users.sam.packages = with pkgs; [
     blender
     mermaid-cli
-    fprintd
-    hugo
     nixfmt
-    vscode-fhs
     minikube
     deja-dup
     xwayland
     kdePackages.kdenlive
     vlc
     mpv
-    remmina
     kdePackages.krdc
-    kdePackages.krohnkite
     kdePackages.partitionmanager
     kdePackages.ksystemlog
     kdePackages.sddm-kcm
@@ -90,16 +87,6 @@
     ]))
     archipelago
     github-copilot-cli
-    grok-build
-    grok-bot
-    git-lfs
-  ];
-
-  # Fonts
-  fonts.packages = with pkgs; [
-    nerd-fonts.fira-code
-    noto-fonts-cjk-sans
-    noto-fonts-cjk-serif
   ];
 
   # Store GC is programs.nh.clean in modules/common (--keep 5 --keep-since 14d).
