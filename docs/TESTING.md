@@ -28,8 +28,10 @@ make vm-asus_rog_1070
 ```
 *Note: The VM usually opens in a new window. You can interact with it to verify boot, services, and UI.*
 
-### 2. Build Check (Dry Run)
-If you just want to verify that your code compiles and dependencies can be resolved:
+`make vm-*` boots a QEMU virtual machine of that host config (`nixos-rebuild build-vm`). It is not `checks.x86_64-linux.warehouse`. The warehouse check is a NixOS VM test of the data warehouse module, run by `make verify-local` when KVM is available.
+
+### 2. Full build
+`make build-*` runs `nixos-rebuild build` for one host. That is a full system build. It does not switch the running system. There is no `build-incus_cloud` target.
 
 **Usage:**
 ```bash
@@ -38,7 +40,26 @@ make build-sam-main
 make build-framework13
 ```
 
-### 3. Cleaning Up
+Targets: `build-sam-main`, `build-framework13`, `build-aiserver`, `build-dad_nas`, `build-asus_rog_1070`.
+
+### 3. CI mirror (`make verify-local`)
+`make verify-local` runs the same checks as `.github/workflows/ci.yml` and `.github/workflows/statix.yml`. The recipe uses `set -euo pipefail`.
+
+1. `nix flake check`
+2. `nix build .#checks.x86_64-linux.warehouse --print-build-logs` (the warehouse NixOS VM test)
+3. `nix build .#nixosConfigurations.<host>.config.system.build.toplevel --dry-run` for `sam-main`, `framework13`, `AIServer`, `asus_rog_1070`, `dad_nas`, and `incus_cloud`
+4. `nix shell --inputs-from . nixpkgs#statix -c statix check` (the statix workflow)
+5. `bash scripts/spark/test-network-self-heal.sh` (the scripts job)
+6. `nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck scripts/spark/*.sh` (the scripts job)
+7. PowerShell parse of `scripts/windows/remote-hardening.ps1`, the same parser the scripts job uses
+
+`nix flake check` builds `checks.x86_64-linux.warehouse`. That test needs `/dev/kvm` and the word `kvm` in the `system-features` line from `nix show-config`. If either is missing, the target prints a `skip:` line and does not run those two builds. It runs `nix flake check --no-build` and then builds the other flake checks (`eval-nixos-*` and `warehouse-secret-paths`). `STRICT=1` makes that skip a failure. This command does not write `system-features` into the Nix daemon config.
+
+If `pwsh` is missing, step 7 prints a `skip:` line and continues. `STRICT=1` makes that skip a failure.
+
+`incus_cloud` is only dry-run here. Do not switch it.
+
+### 4. Cleaning Up
 The build process creates a `result` symlink in the root directory. To remove it:
 ```bash
 make clean
@@ -96,8 +117,11 @@ echo $VAULT_ADDR    # Should be 'https://aiserver.tail93ec7d.ts.net/vault'
 We have configured a GitHub Actions workflow (`.github/workflows/ci.yml`) that automatically tests your configuration on every push and pull request to `main`.
 
 It performs the following checks:
-1.  **Flake Check:** Verifies syntax and dependency resolution (with a committed `flake.lock`).
-2.  **Dry Build:** Evaluates the toplevel derivation for **every** `nixosConfiguration`: `sam-main`, `framework13`, `AIServer`, `asus_rog_1070`, `dad_nas`, and `incus_cloud` (`fail-fast: false`). This is `nix build --dry-run`. It does not build or switch the system. `incus_cloud` is a disk stub; do not `nixos-rebuild switch` it.
-3.  **Host eval checks:** `nix flake check` also builds `checks.x86_64-linux.eval-nixos-<host>`, which instantiates each toplevel derivation without building the closure.
+1.  **Flake check:** `nix flake check` (committed `flake.lock`). This builds `checks.x86_64-linux.warehouse` (the warehouse NixOS VM test) and `checks.x86_64-linux.eval-nixos-<host>` (instantiate each toplevel derivation without building the closure). CI adds `kvm` to the runner's `system-features` before this step.
+2.  **Dry-run toplevel:** `nix build .#nixosConfigurations.<host>.config.system.build.toplevel --dry-run` for `sam-main`, `framework13`, `AIServer`, `asus_rog_1070`, `dad_nas`, and `incus_cloud` (`fail-fast: false`). This does not build or switch the system. `incus_cloud` is a disk stub. Do not `nixos-rebuild switch` it.
+3.  **Statix:** `.github/workflows/statix.yml` runs `nix shell --inputs-from . nixpkgs#statix -c statix check`.
+4.  **Scripts job:** `bash scripts/spark/test-network-self-heal.sh`, `shellcheck scripts/spark/*.sh`, and a PowerShell parse of `scripts/windows/remote-hardening.ps1`.
+
+`make verify-local` is the local mirror of these checks. A missing `/dev/kvm` or a `nix show-config` `system-features` line without `kvm` skips the warehouse VM test unless `STRICT=1`.
 
 You can view the status of these checks in the "Actions" tab of your GitHub repository.

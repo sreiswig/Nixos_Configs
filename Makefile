@@ -1,6 +1,6 @@
 # Makefile for NixOS Configuration Testing
 
-.PHONY: help switch upgrade current-host \
+.PHONY: help switch upgrade current-host verify-local \
 	vm-sam-main vm-framework13 vm-aiserver vm-dad_nas vm-asus_rog_1070 \
 	build-sam-main build-framework13 build-aiserver build-dad_nas build-asus_rog_1070 \
 	clean
@@ -23,16 +23,18 @@ help:
 	@echo "  switch           - Apply this flake to the current host (nixos-rebuild switch)"
 	@echo "  upgrade          - Update flake inputs, then switch the current host"
 	@echo "  current-host     - Show detected hostname → flake attribute mapping"
+	@echo "  verify-local     - Mirror CI: flake check, toplevel dry-runs, statix, scripts"
+	@echo "                     STRICT=1 fails a warehouse or pwsh skip"
 	@echo "  vm-sam-main      - Build and run a VM for sam-main"
 	@echo "  vm-framework13   - Build and run a VM for framework13"
 	@echo "  vm-aiserver      - Build and run a VM for AIServer"
 	@echo "  vm-dad_nas       - Build and run a VM for dad_nas"
 	@echo "  vm-asus_rog_1070 - Build and run a VM for asus_rog_1070"
-	@echo "  build-sam-main   - Build for sam-main (checks syntax/deps)"
-	@echo "  build-framework13- Build for framework13"
-	@echo "  build-aiserver   - Build for AIServer"
-	@echo "  build-dad_nas    - Build for dad_nas"
-	@echo "  build-asus_rog_1070 - Build for asus_rog_1070"
+	@echo "  build-sam-main   - Full nixos-rebuild build for sam-main (does not switch)"
+	@echo "  build-framework13 - Full nixos-rebuild build for framework13"
+	@echo "  build-aiserver   - Full nixos-rebuild build for AIServer"
+	@echo "  build-dad_nas    - Full nixos-rebuild build for dad_nas"
+	@echo "  build-asus_rog_1070 - Full nixos-rebuild build for asus_rog_1070"
 	@echo "  clean            - Remove 'result' symlinks"
 
 # Resolve flake attr for this machine (fails clearly if unknown)
@@ -80,7 +82,7 @@ vm-asus_rog_1070:
 	nixos-rebuild build-vm --flake .#asus_rog_1070
 	./result/bin/run-asus-rog-1070-vm
 
-# Build Targets (Dry Run)
+# Full nixos-rebuild build. Does not switch. incus_cloud is not a build target.
 build-sam-main:
 	nixos-rebuild build --flake .#sam-main
 
@@ -99,3 +101,41 @@ build-asus_rog_1070:
 # Cleanup
 clean:
 	rm -f result
+
+# Blank line used to join verify-local into one shell command.
+# then/else/fi stay on the same line as a command: `then;` is a syntax error.
+define newline
+
+
+endef
+
+# Local mirror of .github/workflows/ci.yml and statix.yml.
+# Does not write system-features into the Nix daemon config.
+# incus_cloud is dry-run only (not a switch, vm, or full-build target).
+define VERIFY_LOCAL_SCRIPT
+set -euo pipefail
+warehouse_skip=""
+if [ ! -e /dev/kvm ]; then warehouse_skip="$$warehouse_skip /dev/kvm is missing."; fi
+features="$$(nix show-config | sed -n "/^system-features[[:space:]]*=/s/^system-features[[:space:]]*=[[:space:]]*//p")"
+if ! printf "%s\n" "$$features" | grep -Eq "(^|[^A-Za-z0-9_-])kvm([^A-Za-z0-9_-]|$$)"; then warehouse_skip="$$warehouse_skip nix show-config system-features has no kvm (value: $${features:-empty})."; fi
+if [ -n "$$warehouse_skip" ]; then echo "skip: warehouse VM test.$$warehouse_skip"; echo "skip: full nix flake check builds checks.x86_64-linux.warehouse, so this run uses: nix flake check --no-build"; echo "skip: not running: nix build .#checks.x86_64-linux.warehouse --print-build-logs"; echo "skip: Nix daemon system-features were not modified. Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and the warehouse VM test was skipped" >&2; exit 1; fi; echo "running flake checks that do not need KVM"; nix flake check --no-build; nix build --no-link .#checks.x86_64-linux.eval-nixos-sam-main .#checks.x86_64-linux.eval-nixos-framework13 .#checks.x86_64-linux.eval-nixos-AIServer .#checks.x86_64-linux.eval-nixos-asus_rog_1070 .#checks.x86_64-linux.eval-nixos-dad_nas .#checks.x86_64-linux.eval-nixos-incus_cloud .#checks.x86_64-linux.warehouse-secret-paths; else nix flake check; nix build .#checks.x86_64-linux.warehouse --print-build-logs; fi
+echo "dry-run toplevel: sam-main"
+nix build .#nixosConfigurations.sam-main.config.system.build.toplevel --dry-run
+echo "dry-run toplevel: framework13"
+nix build .#nixosConfigurations.framework13.config.system.build.toplevel --dry-run
+echo "dry-run toplevel: AIServer"
+nix build .#nixosConfigurations.AIServer.config.system.build.toplevel --dry-run
+echo "dry-run toplevel: asus_rog_1070"
+nix build .#nixosConfigurations.asus_rog_1070.config.system.build.toplevel --dry-run
+echo "dry-run toplevel: dad_nas"
+nix build .#nixosConfigurations.dad_nas.config.system.build.toplevel --dry-run
+echo "dry-run toplevel: incus_cloud"
+nix build .#nixosConfigurations.incus_cloud.config.system.build.toplevel --dry-run
+nix shell --inputs-from . nixpkgs#statix -c statix check
+bash scripts/spark/test-network-self-heal.sh
+nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck scripts/spark/*.sh
+if ! command -v pwsh >/dev/null 2>&1; then echo "skip: PowerShell parse of scripts/windows/remote-hardening.ps1 (pwsh is not on PATH). Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and pwsh is missing" >&2; exit 1; fi; else pwsh -NoProfile -Command "\$$path = Join-Path (Get-Location) \"scripts/windows/remote-hardening.ps1\"; \$$tokens = \$$null; \$$parseErrors = \$$null; [void][System.Management.Automation.Language.Parser]::ParseFile(\$$path, [ref]\$$tokens, [ref]\$$parseErrors); if (\$$null -ne \$$parseErrors -and \$$parseErrors.Count -gt 0) { foreach (\$$parseError in \$$parseErrors) { Write-Output \$$parseError.ToString() }; exit 1 }"; fi
+endef
+
+verify-local:
+	@bash -euo pipefail -c '$(subst $(newline),;,$(VERIFY_LOCAL_SCRIPT))'
