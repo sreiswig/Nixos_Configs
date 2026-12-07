@@ -1,5 +1,6 @@
-# Opens a pull request that refreshes flake.lock. Does not merge and
-# does not nixos-rebuild. See docs/flake-updates.md.
+# Refreshes flake.lock on a branch and opens or updates one tracking
+# issue. Does not open a pull request, does not merge, and does not
+# nixos-rebuild. See docs/flake-updates.md.
 name: Update flake.lock
 
 on:
@@ -8,25 +9,122 @@ on:
     # Monday 17:00 UTC, after the Monday SBOM cron.
     - cron: "0 17 * * 1"
 
+# One run at a time so two updates cannot race on the branch or issue.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
-  pull-requests: write
+  issues: write
 
 jobs:
   lock:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      BRANCH: update_flake_lock_action
+      GH_TOKEN: ${{ github.token }}
     steps:
+      # v7.0.1. Credentials stay enabled so this job can push BRANCH.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      # v29 — creates or updates one PR. No merge step.
-      - uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
-        with:
-          pr-title: "flake.lock: update inputs"
-          commit-msg: "flake.lock: update inputs"
-          pr-body: |
-            Automated flake.lock refresh. Review the lock diff. Do not merge until CI is green.
+      - name: Update flake.lock, push branch, and track in an issue
+        run: |
+          set -euo pipefail
 
-            GitHub does not run Actions on a pull request opened by this token. Close and reopen the PR to start CI.
+          log="$(mktemp)"
+          nix flake update 2>&1 | tee "${log}"
 
-            This workflow never merges and never switches a machine. See docs/flake-updates.md.
+          if git diff --quiet -- flake.lock; then
+            echo "flake.lock is already up to date."
+            exit 0
+          fi
+
+          msg="$(mktemp)"
+          {
+            echo "flake.lock: update inputs"
+            echo
+            if ! grep -E '^• Updated input|^    |^  → ' "${log}"; then
+              echo "Inputs changed. See the flake.lock diff."
+            fi
+          } > "${msg}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add flake.lock
+          git commit -F "${msg}"
+
+          # The branch may already exist (it has since the 2026-12-01
+          # run). Replace it with this week's update from current main.
+          set +e
+          git ls-remote --exit-code origin "refs/heads/${BRANCH}" >/dev/null
+          ref_status=$?
+          set -e
+          if [ "${ref_status}" -eq 0 ]; then
+            git fetch origin \
+              "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+          elif [ "${ref_status}" -ne 2 ]; then
+            echo "git ls-remote failed with status ${ref_status}"
+            exit "${ref_status}"
+          fi
+          git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+
+          sha="$(git rev-parse HEAD)"
+          compare="https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}"
+          echo "Pushed ${sha} to ${BRANCH}"
+          echo "Compare: ${compare}"
+
+          if ! gh label list --limit 100 --json name --jq '.[].name' \
+            | grep -Fxq flake-lock; then
+            gh label create flake-lock \
+              --description "Weekly flake.lock update tracking" \
+              --color 1D76DB
+          fi
+
+          body="$(mktemp)"
+          cat > "${body}" <<END
+          A weekly job refreshed \`flake.lock\` on \`${BRANCH}\` (\`${sha}\`).
+
+          GitHub Actions is not allowed to open pull requests in this
+          repository, so this issue is the tracking signal instead of a
+          bot PR.
+
+          Open the pull request from this compare link. CI starts once
+          you open it:
+
+          ${compare}
+
+          A branch pushed with \`GITHUB_TOKEN\` does not start other
+          workflows. A pull request you open by hand does.
+
+          If this branch already has an open pull request and a later
+          weekly run force-pushes it, CI will not run on that push.
+          Close and reopen the PR (or push a commit yourself) to start
+          CI again.
+
+          This workflow never merges and never switches a host. Review
+          the lock diff and wait for CI before merging.
+
+          See docs/flake-updates.md:
+          https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/flake-updates.md
+          END
+
+          title="flake.lock: update inputs"
+          issue="$(
+            gh issue list --label flake-lock --state open --limit 20 \
+              --json number --jq '.[].number' | sort -n | head -n 1
+          )"
+          if [ -n "${issue}" ]; then
+            gh issue edit "${issue}" --title "${title}" --body-file "${body}"
+            gh issue comment "${issue}" \
+              --body "Updated \`${BRANCH}\` to \`${sha}\`. Compare: ${compare}"
+            echo "Updated tracking issue #${issue}"
+          else
+            url="$(
+              gh issue create --title "${title}" --label flake-lock \
+                --body-file "${body}"
+            )"
+            echo "Opened tracking issue ${url}"
+          fi
