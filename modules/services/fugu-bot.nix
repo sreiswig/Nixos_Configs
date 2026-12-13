@@ -179,18 +179,26 @@ let
   verifySandbox = common // strictProfile;
 
   # systemd-run -p arguments mirroring a unit's serviceConfig.
+  # SystemCallFilter is emitted once per element: systemd only treats a "~"
+  # at the start of each assignment as "deny", so a space-joined
+  # "@system-service ~@privileged ~@resources" would silently ignore the
+  # two deny entries. RestrictAddressFamilies and UnsetEnvironment take
+  # space-separated lists where "~" applies to the whole value or has no
+  # meaning, so joining them is correct. An empty list renders as "Key=".
   renderProp =
     k: v:
     let
-      val =
-        if builtins.isBool v then
-          (if v then "true" else "false")
-        else if builtins.isList v then
-          lib.concatStringsSep " " (map toString v)
-        else
-          toString v;
+      one = x: "-p ${lib.escapeShellArg "${k}=${x}"}";
     in
-    "-p ${lib.escapeShellArg "${k}=${val}"}";
+    if builtins.isList v then
+      if k == "SystemCallFilter" && v != [ ] then
+        lib.concatMapStringsSep " " (x: one (toString x)) v
+      else
+        one (lib.concatStringsSep " " (map toString v))
+    else if builtins.isBool v then
+      one (if v then "true" else "false")
+    else
+      one (toString v);
 
   # Same hardening as the active service profile. ExecStartPre has no
   # transient-unit equivalent here; the app itself refuses to run shell
@@ -220,7 +228,7 @@ let
   # Wrapper for operator commands (approve, deny, verify, rebuild, events).
   # They must run as the service user because state is 0700/0600.
   ctl = pkgs.writeShellScriptBin "fugu-bot-ctl" ''
-    exec sudo ${config.systemd.package}/bin/systemd-run --pipe --wait --collect --quiet \
+    exec sudo ${config.systemd.package}/bin/systemd-run --pipe --wait --collect --quiet --expand-environment=no \
       --uid=fugu-bot --gid=fugu-bot \
       ${ctlProps} \
       ${
