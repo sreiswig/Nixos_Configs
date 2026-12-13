@@ -67,6 +67,9 @@ let
 
   exe = "${cfg.package}/bin/fugu-bot";
 
+  # Runs after EnvironmentFile= has been applied, so it always wins.
+  pinEnv = "${pkgs.coreutils}/bin/env FUGU_SHELL_ALLOW_UNSANDBOXED=0";
+
   # bubblewrap command line used by tools.py _shell_command(), minus the target.
   # The ExecStartPre probe uses the same flags (including --proc, which the
   # app's own probe omits) so a sandbox that breaks bwrap fails the unit.
@@ -77,7 +80,7 @@ let
 
   # Directives that hold for both profiles. Verified compatible with bwrap
   # by emulation: NoNewPrivileges, empty CapabilityBoundingSet,
-  # ProtectProc=invisible (see README, "bwrap compatibility").
+  # ProtectProc=invisible.
   common = {
     User = "fugu-bot";
     Group = "fugu-bot";
@@ -85,6 +88,9 @@ let
     StateDirectoryMode = "0700";
     UMask = "0077";
     EnvironmentFile = lib.optional (cfg.environmentFile != null) cfg.environmentFile;
+    # EnvironmentFile= overrides Environment=, so drop any value it sets.
+    # The env pin in ExecStart (pinEnv) is the hard guarantee.
+    UnsetEnvironment = [ "FUGU_SHELL_ALLOW_UNSANDBOXED" ];
 
     # fugu-bot refuses a state dir equal to $HOME, so the user's home stays
     # /var/empty and does not collide with StateDirectory.
@@ -106,7 +112,7 @@ let
     SystemCallArchitectures = "native";
     SystemCallErrorNumber = "EPERM";
     # CPython 3.12 + httpx + pydantic-core (Rust) + sqlite3 need no W+X pages
-    # (checked with PR_SET_MDWE on the box, see README). Set false only if a
+    # (checked with PR_SET_MDWE on the box). Set false only if a
     # future dependency JITs.
     MemoryDenyWriteExecute = cfg.memoryDenyWriteExecute;
     RemoveIPC = true;
@@ -137,7 +143,20 @@ let
 
   # run_shell enabled: bubblewrap creates user, mount, pid and net namespaces
   # and mounts a fresh procfs, which conflicts with the directives that are
-  # relaxed here. Each relaxation is explained in README.md.
+  # relaxed here:
+  #   ProtectKernelTunables=false: read-only /proc/sys overmounts are locked
+  #     mounts, and the kernel then refuses the fresh procfs mount (EPERM).
+  #   ProcSubset=all: subset=pid hides /proc/sys, and bwrap reads
+  #     /proc/sys/kernel/overflowuid.
+  #   PrivateUsers=false, RestrictNamespaces="user mnt pid net": bwrap needs
+  #     to create those namespaces.
+  #   SystemCallFilter adds @mount: for the bind mounts and procfs mount.
+  #   ProtectKernelLogs=false: systemd bind-mounts /dev/null over /proc/kmsg
+  #     as a locked mount, which breaks bwrap --proc /proc (EPERM).
+  #   ProtectHostname=false: systemd bind-mounts /proc/sys/kernel/hostname and
+  #     /proc/sys/kernel/domainname read-only as locked mounts, same failure.
+  # The first two failures were reproduced by emulation on the draft box; the
+  # last two were found by the PR #61 verification review.
   bwrapProfile = {
     ProtectKernelTunables = false;
     ProtectProc = "invisible";
@@ -148,30 +167,69 @@ let
       "@system-service"
       "@mount"
     ];
+    # systemd mounts /dev/null over /proc/kmsg and read-only overmounts on
+    # /proc/sys/kernel/{hostname,domainname}; these become locked mounts, so
+    # bwrap --proc /proc fails with EPERM while they are in place.
+    ProtectKernelLogs = false;
+    ProtectHostname = false;
     ExecStartPre = [ bwrapProbe ];
   };
 
   sandbox = common // (if shellEnabled then bwrapProfile else strictProfile);
+  verifySandbox = common // strictProfile;
+
+  # systemd-run -p arguments mirroring a unit's serviceConfig.
+  renderProp =
+    k: v:
+    let
+      val =
+        if builtins.isBool v then
+          (if v then "true" else "false")
+        else if builtins.isList v then
+          lib.concatStringsSep " " (map toString v)
+        else
+          toString v;
+    in
+    "-p ${lib.escapeShellArg "${k}=${val}"}";
+
+  # Same hardening as the active service profile. ExecStartPre has no
+  # transient-unit equivalent here; the app itself refuses to run shell
+  # commands without a working bwrap unless FUGU_SHELL_ALLOW_UNSANDBOXED=1.
+  ctlProps = lib.concatStringsSep " " (
+    lib.mapAttrsToList renderProp (
+      lib.filterAttrs (
+        k: _:
+        !(builtins.elem k [
+          "User"
+          "Group"
+          "EnvironmentFile"
+          "ExecStartPre"
+        ])
+      ) sandbox
+    )
+    ++ lib.optional (cfg.environmentFile != null) (renderProp "EnvironmentFile" cfg.environmentFile)
+  );
+
+  ctlPath = lib.concatStringsSep ":" (
+    [ "/run/current-system/sw/bin" ]
+    ++ lib.optionals shellEnabled (
+      map (p: "${lib.getBin p}/bin") ([ pkgs.bubblewrap ] ++ cfg.shellPackages)
+    )
+  );
 
   # Wrapper for operator commands (approve, deny, verify, rebuild, events).
   # They must run as the service user because state is 0700/0600.
   ctl = pkgs.writeShellScriptBin "fugu-bot-ctl" ''
     exec sudo ${config.systemd.package}/bin/systemd-run --pipe --wait --collect --quiet \
       --uid=fugu-bot --gid=fugu-bot \
-      -p StateDirectory=fugu-bot -p StateDirectoryMode=0700 -p UMask=0077 \
-      -p ProtectSystem=strict -p ProtectHome=true -p PrivateTmp=true -p NoNewPrivileges=true \
-      ${
-        lib.optionalString (
-          cfg.environmentFile != null
-        ) "-p EnvironmentFile=${lib.escapeShellArg cfg.environmentFile}"
-      } \
+      ${ctlProps} \
       ${
         lib.concatStringsSep " " (
           lib.mapAttrsToList (k: v: "-E ${lib.escapeShellArg "${k}=${v}"}") environment
         )
       } \
-      -E PATH=/run/current-system/sw/bin \
-      ${exe} "$@"
+      -E PATH=${lib.escapeShellArg ctlPath} \
+      ${pinEnv} ${exe} "$@"
   '';
 in
 {
@@ -284,8 +342,8 @@ in
         FUGU_SHELL_ALLOWLIST, bare command names for the run_shell tool.
         Empty (default) means run_shell can run nothing and bubblewrap is
         never invoked, so the strict systemd profile is used. Non-empty
-        switches to the bubblewrap-compatible profile, which is weaker. See
-        README.md before setting this: at 295c886f, bwrap still mounts / read-only,
+        switches to the bubblewrap-compatible profile, which is weaker.
+        Caution before setting this: at 295c886f, bwrap still mounts / read-only,
         so an approved command can read fugu.db (same uid). Upstream denies
         shells, interpreters, git, make, nix, sudo and docker in run_shell.
       '';
@@ -425,7 +483,7 @@ in
       path = lib.optional shellEnabled pkgs.bubblewrap ++ cfg.shellPackages;
       serviceConfig = sandbox // {
         Type = "oneshot";
-        ExecStart = "${exe} telegram";
+        ExecStart = "${pinEnv} ${exe} telegram";
         TimeoutStartSec = cfg.maxWallSeconds + 60;
       };
     };
@@ -441,9 +499,12 @@ in
     systemd.services.fugu-bot-verify = mkIf (cfg.verify.onCalendar != null) {
       description = "fugu-bot event-log hash chain verify (read-only)";
       inherit environment;
-      serviceConfig = sandbox // {
+      # Always strict: fugu-bot verify only checks the event-log hash chain
+      # and never invokes bwrap or run_shell, so it gets no bwrap relaxation
+      # and no bubblewrap on PATH, even when shellAllowlist is non-empty.
+      serviceConfig = verifySandbox // {
         Type = "oneshot";
-        ExecStart = "${exe} verify";
+        ExecStart = "${pinEnv} ${exe} verify";
         TimeoutStartSec = "10min";
       };
     };
