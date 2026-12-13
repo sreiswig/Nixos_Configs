@@ -112,25 +112,22 @@ endef
 # Local mirror of .github/workflows/ci.yml and statix.yml.
 # Does not write system-features into the Nix daemon config.
 # incus_cloud is dry-run only (not a switch, vm, or full-build target).
+# The host list is read from the flake (nix eval --raw plus concatStringsSep, no jq),
+# so a new nixosConfiguration is picked up without editing this recipe.
+# STRICT="$(STRICT)" on the recipe line passes a command-line or environment
+# STRICT through to the recipe shell explicitly.
 define VERIFY_LOCAL_SCRIPT
 set -euo pipefail
+hosts="$$(nix eval --raw .#nixosConfigurations --apply "cs: builtins.concatStringsSep \" \" (builtins.attrNames cs)")"
+if [ -z "$$hosts" ]; then echo "error: no nixosConfigurations found in the flake" >&2; exit 1; fi
+eval_checks=()
+for host in $$hosts; do eval_checks+=(".#checks.x86_64-linux.eval-nixos-$$host"); done
 warehouse_skip=""
 if [ ! -e /dev/kvm ]; then warehouse_skip="$$warehouse_skip /dev/kvm is missing."; fi
 features="$$(nix show-config | sed -n "/^system-features[[:space:]]*=/s/^system-features[[:space:]]*=[[:space:]]*//p")"
 if ! printf "%s\n" "$$features" | grep -Eq "(^|[^A-Za-z0-9_-])kvm([^A-Za-z0-9_-]|$$)"; then warehouse_skip="$$warehouse_skip nix show-config system-features has no kvm (value: $${features:-empty})."; fi
-if [ -n "$$warehouse_skip" ]; then echo "skip: warehouse VM test.$$warehouse_skip"; echo "skip: full nix flake check builds checks.x86_64-linux.warehouse, so this run uses: nix flake check --no-build"; echo "skip: not running: nix build .#checks.x86_64-linux.warehouse --print-build-logs"; echo "skip: Nix daemon system-features were not modified. Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and the warehouse VM test was skipped" >&2; exit 1; fi; echo "running flake checks that do not need KVM"; nix flake check --no-build; nix build --no-link .#checks.x86_64-linux.eval-nixos-sam-main .#checks.x86_64-linux.eval-nixos-framework13 .#checks.x86_64-linux.eval-nixos-AIServer .#checks.x86_64-linux.eval-nixos-asus_rog_1070 .#checks.x86_64-linux.eval-nixos-dad_nas .#checks.x86_64-linux.eval-nixos-incus_cloud .#checks.x86_64-linux.warehouse-secret-paths; else nix flake check; nix build .#checks.x86_64-linux.warehouse --print-build-logs; fi
-echo "dry-run toplevel: sam-main"
-nix build .#nixosConfigurations.sam-main.config.system.build.toplevel --dry-run
-echo "dry-run toplevel: framework13"
-nix build .#nixosConfigurations.framework13.config.system.build.toplevel --dry-run
-echo "dry-run toplevel: AIServer"
-nix build .#nixosConfigurations.AIServer.config.system.build.toplevel --dry-run
-echo "dry-run toplevel: asus_rog_1070"
-nix build .#nixosConfigurations.asus_rog_1070.config.system.build.toplevel --dry-run
-echo "dry-run toplevel: dad_nas"
-nix build .#nixosConfigurations.dad_nas.config.system.build.toplevel --dry-run
-echo "dry-run toplevel: incus_cloud"
-nix build .#nixosConfigurations.incus_cloud.config.system.build.toplevel --dry-run
+if [ -n "$$warehouse_skip" ]; then echo "skip: warehouse VM test.$$warehouse_skip"; echo "skip: full nix flake check builds checks.x86_64-linux.warehouse, so this run uses: nix flake check --no-build"; echo "skip: not running: nix build .#checks.x86_64-linux.warehouse --print-build-logs"; echo "skip: Nix daemon system-features were not modified. Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and the warehouse VM test was skipped" >&2; exit 1; fi; echo "running flake checks that do not need KVM"; nix flake check --no-build; nix build --no-link "$${eval_checks[@]}" .#checks.x86_64-linux.warehouse-secret-paths; else nix flake check; nix build .#checks.x86_64-linux.warehouse --print-build-logs; fi
+for host in $$hosts; do echo "dry-run toplevel: $$host"; nix build ".#nixosConfigurations.$$host.config.system.build.toplevel" --dry-run; done
 nix shell --inputs-from . nixpkgs#statix -c statix check
 bash scripts/spark/test-network-self-heal.sh
 nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck scripts/spark/*.sh
@@ -138,4 +135,4 @@ if ! command -v pwsh >/dev/null 2>&1; then echo "skip: PowerShell parse of scrip
 endef
 
 verify-local:
-	@bash -euo pipefail -c '$(subst $(newline),;,$(VERIFY_LOCAL_SCRIPT))'
+	@STRICT="$(STRICT)" bash -euo pipefail -c '$(subst $(newline),;,$(VERIFY_LOCAL_SCRIPT))'
