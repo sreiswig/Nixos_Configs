@@ -15,6 +15,30 @@ That prints `hostname → flake: .#<attr>`. If it errors, you are on a
 machine this Makefile does not switch (Spark, Windows, or the
 `incus_cloud` template). Do not guess an attribute.
 
+### Git LFS and `grok-bot` (workstations)
+
+`grok-bot_1.3.0_amd64.deb` is stored with Git LFS (about 118 MB).
+`.gitattributes` marks `grok-bot_*.deb` as LFS, so a plain checkout holds
+only a small pointer file (about 134 bytes), not the package.
+`pkgs/grok-bot` unpacks that file with `dpkg-deb`, and
+`modules/workstation/sam.nix` installs `grok-bot` for `sam-main` and
+`framework13`.
+
+A remote flake reference such as
+`nixos-rebuild switch --flake github:sreiswig/Nixos_Configs#sam-main`
+does not fetch LFS objects. The build then gets the pointer file and
+fails at `dpkg`. Build those two hosts from a local checkout that has
+the real file:
+
+```bash
+git lfs install
+git lfs pull
+ls -l grok-bot_1.3.0_amd64.deb   # about 118 MB, not 134 bytes
+```
+
+Each full `git lfs pull` downloads about 118 MB. CI only evaluates and
+dry-builds, so a green CI run does not prove the real `.deb` was present.
+
 | You are on | Attribute |
 |------------|-----------|
 | `sam_nixos`, `sam_main`, `sam-main` | `sam-main` |
