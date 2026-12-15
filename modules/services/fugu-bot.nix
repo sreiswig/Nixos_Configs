@@ -119,13 +119,14 @@ let
     MemoryDenyWriteExecute = cfg.memoryDenyWriteExecute;
     RemoveIPC = true;
     # No listener exists. Outbound only. bwrap --unshare-net sets up loopback
-    # over rtnetlink, hence AF_NETLINK in the shell profile only.
+    # over rtnetlink, so AF_NETLINK is added on bwrapProfile, not here.
+    # verifySandbox is common // strictProfile and never runs bwrap, so verify
+    # keeps this base set even when the shell profile is enabled.
     RestrictAddressFamilies = [
       "AF_UNIX"
       "AF_INET"
       "AF_INET6"
-    ]
-    ++ lib.optional shellEnabled "AF_NETLINK";
+    ];
   };
 
   # No run_shell: nothing in the process creates namespaces or mounts procfs,
@@ -174,6 +175,14 @@ let
     # bwrap --proc /proc fails with EPERM while they are in place.
     ProtectKernelLogs = false;
     ProtectHostname = false;
+    # bwrap --unshare-net configures loopback through rtnetlink. Only this
+    # profile gets AF_NETLINK; the strict profile and verify do not.
+    RestrictAddressFamilies = [
+      "AF_UNIX"
+      "AF_INET"
+      "AF_INET6"
+      "AF_NETLINK"
+    ];
     ExecStartPre = [ bwrapProbe ];
   };
 
@@ -510,8 +519,9 @@ in
       description = "fugu-bot event-log hash chain verify (read-only)";
       inherit environment;
       # Always strict: fugu-bot verify only checks the event-log hash chain
-      # and never invokes bwrap or run_shell, so it gets no bwrap relaxation
-      # and no bubblewrap on PATH, even when shellAllowlist is non-empty.
+      # and never invokes bwrap or run_shell, so it gets no bwrap relaxation,
+      # no AF_NETLINK, and no bubblewrap on PATH, even when shellAllowlist
+      # is non-empty.
       serviceConfig = verifySandbox // {
         Type = "oneshot";
         ExecStart = "${pinEnv} ${exe} verify";
