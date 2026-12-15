@@ -531,6 +531,85 @@
           printf '%s\n' "$msgs" | grep -F 'environmentFile' >/dev/null
           echo ok > "$out"
         '';
+      # Eval-time check: no host imports modules/services/fugu-bot.nix, so the
+      # host eval checks never evaluate it with enable = true. Evaluate a
+      # minimal system with the module enabled in the strict profile
+      # (shellAllowlist = [ ]) and the shell profile (shellAllowlist = [ "ls" ]).
+      # Forcing each toplevel fails on evaluation or assertion errors, and the
+      # generated unit files are checked for the profile hardening. No VM; a
+      # stub binary stands in for the fugu-bot package.
+      fugu-bot-eval =
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          mkFugu =
+            extra:
+            nixpkgs.lib.nixosSystem {
+              inherit system;
+              modules = [
+                ./modules/services/fugu-bot.nix
+                (
+                  { pkgs, ... }:
+                  {
+                    boot.loader.grub.enable = false;
+                    fileSystems."/" = {
+                      device = "none";
+                      fsType = "tmpfs";
+                    };
+                    system.stateVersion = "24.11";
+                    services.fugu-bot = {
+                      enable = true;
+                      package = pkgs.writeShellScriptBin "fugu-bot" "exit 0";
+                      telegram.enable = true;
+                    }
+                    // extra;
+                  }
+                )
+              ];
+            };
+          strict = mkFugu { };
+          shell = mkFugu {
+            shellAllowlist = [ "ls" ];
+            shellPackages = [ pkgs.coreutils ];
+          };
+          unit = sys: name: sys.config.systemd.units.${name}.unit;
+          toplevel = sys: builtins.unsafeDiscardStringContext sys.config.system.build.toplevel.drvPath;
+        in
+        pkgs.runCommand "fugu-bot-eval"
+          {
+            strictToplevel = toplevel strict;
+            shellToplevel = toplevel shell;
+            strictService = unit strict "fugu-bot.service";
+            strictVerify = unit strict "fugu-bot-verify.service";
+            shellService = unit shell "fugu-bot.service";
+            shellVerify = unit shell "fugu-bot-verify.service";
+          }
+          ''
+            test -n "$strictToplevel"
+            test -n "$shellToplevel"
+
+            # Strict profile: no run_shell, so every restriction stays on.
+            grep -qx 'ProtectKernelLogs=true' "$strictService/fugu-bot.service"
+            grep -qx 'ProtectHostname=true' "$strictService/fugu-bot.service"
+            grep -qx 'RestrictNamespaces=true' "$strictService/fugu-bot.service"
+
+            # Shell profile: relaxed only where bwrap --proc /proc needs it.
+            grep -qx 'ProtectKernelLogs=false' "$shellService/fugu-bot.service"
+            grep -qx 'ProtectHostname=false' "$shellService/fugu-bot.service"
+            grep -qx 'RestrictNamespaces=user mnt pid net' "$shellService/fugu-bot.service"
+            grep -q '^ExecStartPre=.*bwrap ' "$shellService/fugu-bot.service"
+
+            # fugu-bot-verify never runs bwrap, so it stays strict in both profiles.
+            for u in "$strictVerify" "$shellVerify"; do
+              grep -qx 'ProtectKernelLogs=true' "$u/fugu-bot-verify.service"
+              grep -qx 'ProtectHostname=true' "$u/fugu-bot-verify.service"
+              grep -qx 'RestrictNamespaces=true' "$u/fugu-bot-verify.service"
+            done
+
+            {
+              echo "strict: $strictToplevel"
+              echo "shell: $shellToplevel"
+            } > "$out"
+          '';
       };
     };
 }
