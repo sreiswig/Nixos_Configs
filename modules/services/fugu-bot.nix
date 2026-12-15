@@ -65,7 +65,9 @@ let
     AI_DISPATCH_BASE_URL = cfg.aiDispatchBaseUrl;
   };
 
-  exe = "${cfg.package}/bin/fugu-bot";
+  # Empty when package is null, so the "package must be set" assertion is the
+  # error instead of a null-to-string coercion failure while building units.
+  exe = lib.optionalString (cfg.package != null) "${cfg.package}/bin/fugu-bot";
 
   # Runs after EnvironmentFile= has been applied, so it always wins.
   pinEnv = "${pkgs.coreutils}/bin/env FUGU_SHELL_ALLOW_UNSANDBOXED=0";
