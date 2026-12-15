@@ -531,16 +531,25 @@
           printf '%s\n' "$msgs" | grep -F 'environmentFile' >/dev/null
           echo ok > "$out"
         '';
-      # Eval-time check: no host imports modules/services/fugu-bot.nix, so the
-      # host eval checks never evaluate it with enable = true. Evaluate a
-      # minimal system with the module enabled in the strict profile
-      # (shellAllowlist = [ ]) and the shell profile (shellAllowlist = [ "ls" ]).
-      # Forcing each toplevel fails on evaluation or assertion errors, and the
-      # generated unit files are checked for the profile hardening. No VM; a
-      # stub binary stands in for the fugu-bot package.
+      # Eval-only check, no VM and no systemd: no host imports
+      # modules/services/fugu-bot.nix, so the host eval checks never evaluate it
+      # with enable = true. This evaluates a minimal system with the module
+      # enabled in the strict profile (shellAllowlist = [ ]) and the shell
+      # profile (shellAllowlist = [ "ls" ]), with a stub package, and pins:
+      #   - the full hardening directive set of fugu-bot.service (both
+      #     profiles) and fugu-bot-verify.service (both variants), as exact
+      #     unit lines, with no duplicate or missing keys;
+      #   - the exact bwrap ExecStartPre probe (shell profile only), the
+      #     allowlist, FUGU_SHELL_ALLOW_UNSANDBOXED=0 and UnsetEnvironment;
+      #   - the systemd-run -p flags that fugu-bot-ctl renders;
+      #   - the module assertions (negative cases) and the null-package case.
+      # It does not run systemd or bwrap, so it does not prove the sandbox works
+      # at runtime. The pins live in the builder, so nix flake check --no-build
+      # skips them; CI runs a plain nix flake check, which builds this.
       fugu-bot-eval =
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          inherit (nixpkgs) lib;
           mkFugu =
             extra:
             nixpkgs.lib.nixosSystem {
@@ -573,37 +582,320 @@
           };
           unit = sys: name: sys.config.systemd.units.${name}.unit;
           toplevel = sys: builtins.unsafeDiscardStringContext sys.config.system.build.toplevel.drvPath;
+          ctlOf =
+            sys:
+            builtins.head (
+              builtins.filter (p: (p.name or "") == "fugu-bot-ctl") sys.config.environment.systemPackages
+            );
+          lines = name: l: pkgs.writeText name (lib.concatStringsSep "\n" l + "\n");
+
+          # Expected unit lines. Literal on purpose: deriving them from the
+          # module would make the check agree with whatever the module says.
+          pkg = strict.config.services.fugu-bot.package;
+          pin = "${pkgs.coreutils}/bin/env FUGU_SHELL_ALLOW_UNSANDBOXED=0";
+          probe = "${pkgs.bubblewrap}/bin/bwrap --unshare-net --unshare-pid --die-with-parent --proc /proc --dev /dev --ro-bind / / -- ${pkgs.coreutils}/bin/true";
+          hardening = [
+            "AmbientCapabilities="
+            "CapabilityBoundingSet="
+            "LockPersonality=true"
+            "MemoryDenyWriteExecute=true"
+            "NoNewPrivileges=true"
+            "PrivateDevices=true"
+            "PrivateTmp=true"
+            "ProtectClock=true"
+            "ProtectControlGroups=true"
+            "ProtectHome=true"
+            "ProtectKernelModules=true"
+            "ProtectProc=invisible"
+            "ProtectSystem=strict"
+            "RemoveIPC=true"
+            "RestrictRealtime=true"
+            "RestrictSUIDSGID=true"
+            "StateDirectory=fugu-bot"
+            "StateDirectoryMode=0700"
+            "SystemCallArchitectures=native"
+            "SystemCallErrorNumber=EPERM"
+            "UMask=0077"
+            "UnsetEnvironment=FUGU_SHELL_ALLOW_UNSANDBOXED"
+          ];
+          strictProfile = [
+            "PrivateUsers=true"
+            "ProcSubset=pid"
+            "ProtectHostname=true"
+            "ProtectKernelLogs=true"
+            "ProtectKernelTunables=true"
+            "RestrictNamespaces=true"
+            "SystemCallFilter=@system-service"
+            "SystemCallFilter=~@privileged"
+            "SystemCallFilter=~@resources"
+          ];
+          shellProfile = [
+            "PrivateUsers=false"
+            "ProcSubset=all"
+            "ProtectHostname=false"
+            "ProtectKernelLogs=false"
+            "ProtectKernelTunables=false"
+            "RestrictNamespaces=user mnt pid net"
+            "SystemCallFilter=@system-service"
+            "SystemCallFilter=@mount"
+          ];
+          afBase = [
+            "RestrictAddressFamilies=AF_UNIX"
+            "RestrictAddressFamilies=AF_INET"
+            "RestrictAddressFamilies=AF_INET6"
+          ];
+          afNetlink = afBase ++ [ "RestrictAddressFamilies=AF_NETLINK" ];
+          identity = [
+            "User=fugu-bot"
+            "Group=fugu-bot"
+            "Type=oneshot"
+          ];
+          env = allow: [
+            ''Environment="FUGU_SHELL_ALLOWLIST=${allow}"''
+            ''Environment="FUGU_SHELL_ALLOW_UNSANDBOXED=0"''
+          ];
+          expected = {
+            strictService = lines "fugu-bot-strict-service" (
+              hardening
+              ++ strictProfile
+              ++ afBase
+              ++ identity
+              ++ env ""
+              ++ [
+                "TimeoutStartSec=180"
+                "ExecStart=${pin} ${pkg}/bin/fugu-bot telegram"
+              ]
+            );
+            shellService = lines "fugu-bot-shell-service" (
+              hardening
+              ++ shellProfile
+              ++ afNetlink
+              ++ identity
+              ++ env "ls"
+              ++ [
+                "TimeoutStartSec=180"
+                "ExecStart=${pin} ${pkg}/bin/fugu-bot telegram"
+                "ExecStartPre=${probe}"
+              ]
+            );
+            strictVerify = lines "fugu-bot-strict-verify" (
+              hardening
+              ++ strictProfile
+              ++ afBase
+              ++ identity
+              ++ env ""
+              ++ [
+                "TimeoutStartSec=10min"
+                "ExecStart=${pin} ${pkg}/bin/fugu-bot verify"
+              ]
+            );
+            # Observed, not endorsed: the module's common set adds AF_NETLINK
+            # whenever shellAllowlist is non-empty, so verify gets it too even
+            # though verify never runs bwrap. Pinned as generated today.
+            shellVerify = lines "fugu-bot-shell-verify" (
+              hardening
+              ++ strictProfile
+              ++ afNetlink
+              ++ identity
+              ++ env "ls"
+              ++ [
+                "TimeoutStartSec=10min"
+                "ExecStart=${pin} ${pkg}/bin/fugu-bot verify"
+              ]
+            );
+          };
+
+          # fugu-bot-ctl renders the service hardening as systemd-run -p flags.
+          # Unit-only keys are left out; RestrictAddressFamilies is one -p with
+          # a space-joined value; SystemCallFilter is one -p per element.
+          ctlFlags =
+            profile: af: path:
+            map (l: "-p '${l}'") (hardening ++ profile)
+            ++ [
+              "-E PATH=${path} \\"
+              "-p 'RestrictAddressFamilies=${af}'"
+              "--expand-environment=no"
+              "--uid=fugu-bot --gid=fugu-bot"
+              "-E 'FUGU_SHELL_ALLOW_UNSANDBOXED=0'"
+              "${pin} ${pkg}/bin/fugu-bot \"$@\""
+            ];
+          expectedCtl = {
+            strict = lines "fugu-bot-ctl-strict" (
+              ctlFlags strictProfile "AF_UNIX AF_INET AF_INET6" "/run/current-system/sw/bin"
+              ++ [ "-E 'FUGU_SHELL_ALLOWLIST='" ]
+            );
+            shell = lines "fugu-bot-ctl-shell" (
+              ctlFlags shellProfile "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
+                "/run/current-system/sw/bin:${pkgs.bubblewrap}/bin:${pkgs.coreutils}/bin"
+              ++ [ "-E 'FUGU_SHELL_ALLOWLIST=ls'" ]
+            );
+          };
+
+          # Negative cases, same idea as warehouse-secret-paths: each bad
+          # config must fail exactly the named assertion and nothing else.
+          failedMsgs =
+            sys:
+            lib.concatMapStringsSep "\n" (a: a.message) (
+              builtins.filter (a: !a.assertion) sys.config.assertions
+            );
+          storeEnv = builtins.storeDir + "/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-env";
+          negCases = [
+            {
+              name = "nullPackage";
+              extra.package = null;
+              msg = "services.fugu-bot.package must be set (fugu-bot has no Nix package yet).";
+            }
+            {
+              name = "storeEnvFile";
+              extra.environmentFile = storeEnv;
+              msg = "services.fugu-bot.environmentFile must be an absolute host path outside the Nix store.";
+            }
+            {
+              name = "hostedNoEnvFile";
+              extra.hostedOptIn = true;
+              msg = "services.fugu-bot.hostedOptIn needs environmentFile (SAKANA_API_KEY).";
+            }
+            {
+              name = "deepNoHosted";
+              extra.deepOptIn = true;
+              msg = "services.fugu-bot.deepOptIn requires hostedOptIn.";
+            }
+            {
+              name = "liveTelegram";
+              extra.telegram = {
+                enable = true;
+                dryRun = false;
+              };
+              msg = "services.fugu-bot.telegram live polling needs environmentFile and a non-empty allowedUserIds.";
+            }
+            {
+              name = "pathAllowlist";
+              extra.shellAllowlist = [ "/bin/ls" ];
+              msg = "services.fugu-bot.shellAllowlist entries must be bare command names (fugu-bot rejects paths).";
+            }
+            {
+              name = "dotAllowlist";
+              extra.shellAllowlist = [ ".sh" ];
+              msg = "services.fugu-bot.shellAllowlist entries must be bare command names (fugu-bot rejects paths).";
+            }
+            {
+              name = "relativeReadRoot";
+              extra.readRoots = [ "relative/dir" ];
+              msg = "services.fugu-bot.readRoots must be absolute paths.";
+            }
+          ];
+          negEnv = lib.listToAttrs (
+            map (c: lib.nameValuePair "neg_${c.name}" (failedMsgs (mkFugu c.extra))) negCases
+          );
+          negChecks = lib.concatMapStringsSep "\n" (c: ''
+            [ "$neg_${c.name}" = ${lib.escapeShellArg c.msg} ] || fail "negative case ${c.name}: got: $neg_${c.name}"
+          '') negCases;
+
+          # package = null must stop at the package assertion: the toplevel
+          # fails, while the unit text itself still evaluates (the module
+          # guards exe), so the failure is not a "cannot coerce null" error.
+          nullPkg = mkFugu { package = null; };
+          nullToplevelFails = !(builtins.tryEval (toplevel nullPkg)).success;
+          nullUnitEvals =
+            (builtins.tryEval (builtins.stringLength nullPkg.config.systemd.units."fugu-bot.service".text))
+            .success;
         in
         pkgs.runCommand "fugu-bot-eval"
-          {
-            strictToplevel = toplevel strict;
-            shellToplevel = toplevel shell;
-            strictService = unit strict "fugu-bot.service";
-            strictVerify = unit strict "fugu-bot-verify.service";
-            shellService = unit shell "fugu-bot.service";
-            shellVerify = unit shell "fugu-bot-verify.service";
-          }
+          (
+            {
+              strictToplevel = toplevel strict;
+              shellToplevel = toplevel shell;
+              strictService = unit strict "fugu-bot.service";
+              strictVerify = unit strict "fugu-bot-verify.service";
+              shellService = unit shell "fugu-bot.service";
+              shellVerify = unit shell "fugu-bot-verify.service";
+              strictCtl = ctlOf strict;
+              shellCtl = ctlOf shell;
+              expStrictService = expected.strictService;
+              expShellService = expected.shellService;
+              expStrictVerify = expected.strictVerify;
+              expShellVerify = expected.shellVerify;
+              expStrictCtl = expectedCtl.strict;
+              expShellCtl = expectedCtl.shell;
+              okStrict = failedMsgs strict;
+              okShell = failedMsgs shell;
+              nullToplevelFails = lib.boolToString nullToplevelFails;
+              nullUnitEvals = lib.boolToString nullUnitEvals;
+            }
+            // negEnv
+          )
           ''
+            set -eu -o pipefail
+            fail() { echo "fugu-bot-eval: $*" >&2; exit 1; }
+
             test -n "$strictToplevel"
             test -n "$shellToplevel"
 
-            # Strict profile: no run_shell, so every restriction stays on.
-            grep -qx 'ProtectKernelLogs=true' "$strictService/fugu-bot.service"
-            grep -qx 'ProtectHostname=true' "$strictService/fugu-bot.service"
-            grep -qx 'RestrictNamespaces=true' "$strictService/fugu-bot.service"
+            # Every expected line is present verbatim in the unit.
+            expect_lines() {
+              while IFS= read -r want; do
+                grep -qxF -- "$want" "$1" || fail "$1 is missing: $want"
+              done < "$2"
+            }
+            # No key appears more or fewer times than expected, so a later
+            # duplicate (for example NoNewPrivileges=false) cannot override.
+            expect_counts() {
+              cut -d= -f1 "$2" | grep -v '^Environment$' | sort -u | while IFS= read -r key; do
+                want=$(grep -c "^$key=" "$2" || true)
+                got=$(grep -c "^$key=" "$1" || true)
+                [ "$want" = "$got" ] || fail "$1: $key= appears $got times, expected $want"
+              done
+            }
+            expect_once() {
+              n=$(grep -c -- "$2" "$1" || true)
+              [ "$n" = 1 ] || fail "$1: expected exactly one line matching $2, found $n"
+            }
+            check_unit() { # unit-file expected-lines
+              expect_lines "$1" "$2"
+              expect_counts "$1" "$2"
+              expect_once "$1" '^Environment="FUGU_SHELL_ALLOWLIST='
+              expect_once "$1" '^Environment="FUGU_SHELL_ALLOW_UNSANDBOXED='
+            }
+            no_bwrap_pre() {
+              if grep -q '^ExecStartPre=' "$1"; then fail "$1 has an ExecStartPre"; fi
+            }
 
-            # Shell profile: relaxed only where bwrap --proc /proc needs it.
-            grep -qx 'ProtectKernelLogs=false' "$shellService/fugu-bot.service"
-            grep -qx 'ProtectHostname=false' "$shellService/fugu-bot.service"
-            grep -qx 'RestrictNamespaces=user mnt pid net' "$shellService/fugu-bot.service"
-            grep -q '^ExecStartPre=.*bwrap ' "$shellService/fugu-bot.service"
+            check_unit "$strictService/fugu-bot.service" "$expStrictService"
+            check_unit "$shellService/fugu-bot.service" "$expShellService"
+            check_unit "$strictVerify/fugu-bot-verify.service" "$expStrictVerify"
+            check_unit "$shellVerify/fugu-bot-verify.service" "$expShellVerify"
 
-            # fugu-bot-verify never runs bwrap, so it stays strict in both profiles.
-            for u in "$strictVerify" "$shellVerify"; do
-              grep -qx 'ProtectKernelLogs=true' "$u/fugu-bot-verify.service"
-              grep -qx 'ProtectHostname=true' "$u/fugu-bot-verify.service"
-              grep -qx 'RestrictNamespaces=true' "$u/fugu-bot-verify.service"
+            # bwrap runs only in the shell profile of fugu-bot.service; verify
+            # and the strict profile never get an ExecStartPre or bubblewrap.
+            no_bwrap_pre "$strictService/fugu-bot.service"
+            no_bwrap_pre "$strictVerify/fugu-bot-verify.service"
+            no_bwrap_pre "$shellVerify/fugu-bot-verify.service"
+            for u in "$strictService/fugu-bot.service" "$strictVerify/fugu-bot-verify.service" "$shellVerify/fugu-bot-verify.service"; do
+              if grep -q 'bubblewrap\|bwrap' "$u"; then fail "$u mentions bwrap"; fi
             done
+
+            # fugu-bot-ctl: -p flags, one SystemCallFilter per element.
+            check_ctl() { # ctl-package expected-fragments syscall-filter-count
+              script="$1/bin/fugu-bot-ctl"
+              while IFS= read -r frag; do
+                grep -qF -- "$frag" "$script" || fail "$script is missing: $frag"
+              done < "$2"
+              n=$(grep -o -- "-p 'SystemCallFilter=" "$script" | wc -l)
+              [ "$n" = "$3" ] || fail "$script has $n SystemCallFilter -p flags, expected $3"
+              if grep -q 'ExecStartPre' "$script"; then fail "$script has an ExecStartPre"; fi
+              # The identity comes from --uid/--gid, not from -p User=/Group=.
+              if grep -q -- "-p 'User=\|-p 'Group=" "$script"; then fail "$script passes -p User= or Group="; fi
+            }
+            check_ctl "$strictCtl" "$expStrictCtl" 3
+            check_ctl "$shellCtl" "$expShellCtl" 2
+            if grep -q bubblewrap "$strictCtl/bin/fugu-bot-ctl"; then fail "strict ctl has bubblewrap on PATH"; fi
+
+            # Module assertions: good configs pass, each bad one fails only its own.
+            [ -z "$okStrict" ] || fail "strict variant fails assertions: $okStrict"
+            [ -z "$okShell" ] || fail "shell variant fails assertions: $okShell"
+            ${negChecks}
+            [ "$nullToplevelFails" = true ] || fail "null package toplevel evaluated"
+            [ "$nullUnitEvals" = true ] || fail "null package unit text does not evaluate (exe guard?)"
 
             {
               echo "strict: $strictToplevel"
