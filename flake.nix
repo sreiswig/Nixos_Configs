@@ -541,7 +541,8 @@
       #     fugu-bot-verify.service, strict and shell, compared by equality.
       #     An extra key fails. Every Environment= line is in that set, so
       #     the Environment= count is exact;
-      #   - the fugu-bot-ctl systemd-run -p list, compared as a multiset;
+      #   - the fugu-bot-ctl systemd-run -p list and -E list, each compared
+      #     as a multiset, so an extra flag of either kind fails;
       #   - EnvironmentFile=/etc/fugu-bot/fugu-bot.env on the environmentFile
       #     variant, on all four units and as the matching ctl -p flag;
       #   - the module assertions (negative cases) and the null-package case.
@@ -882,20 +883,43 @@
             strictEnv = lines "fugu-bot-ctl-p-strict-env" (ctlStrict ++ [ "EnvironmentFile=${envFilePath}" ]);
             shellEnv = lines "fugu-bot-ctl-p-shell-env" (ctlShell ++ [ "EnvironmentFile=${envFilePath}" ]);
           };
-          ctlFrags =
-            name: path: allow:
-            lines "fugu-bot-ctl-frags-${name}" [
-              "-E PATH=${path} \\"
-              "--expand-environment=no"
-              "--uid=fugu-bot --gid=fugu-bot"
-              "-E 'FUGU_SHELL_ALLOW_UNSANDBOXED=0'"
-              "-E 'FUGU_SHELL_ALLOWLIST=${allow}'"
-              "${pin} ${pkg}/bin/fugu-bot \"$@\""
+          # -E payloads. PATH is the ctl PATH, not the unit PATH. LOCALE_ARCHIVE
+          # and TZDIR are systemd globalEnvironment and are not passed with -E.
+          ctlEnv =
+            allow: path:
+            [
+              "FUGU_APPROVAL_TTL_SECONDS=900"
+              "FUGU_BOT_DB=/var/lib/fugu-bot/fugu.db"
+              "FUGU_BOT_STATE_DIR=/var/lib/fugu-bot"
+              "FUGU_DEEP_OPT_IN=0"
+              "FUGU_EGRESS_PERMIT_SENSITIVITIES="
+              "FUGU_EGRESS_PERMIT_TAGS="
+              "FUGU_HOSTED_OPT_IN=0"
+              "FUGU_MAX_COST_USD=1"
+              "FUGU_MAX_STEPS=8"
+              "FUGU_MAX_WALL_SECONDS=120"
+              "FUGU_READ_ROOTS="
+              "FUGU_ROUTINE_TIER=local"
+              "FUGU_SHELL_ALLOWLIST=${allow}"
+              "FUGU_SHELL_ALLOW_UNSANDBOXED=0"
+              "PATH=${path}"
+              "SPARK_BASE_URL=http://localhost:8001/v1"
+              "SPARK_MODEL=spark-local"
+              "TELEGRAM_ALLOWED_USER_IDS="
+              "TELEGRAM_DRY_RUN=1"
             ];
-          frags = {
-            strict = ctlFrags "strict" "/run/current-system/sw/bin" "";
-            shell = ctlFrags "shell" "/run/current-system/sw/bin:${pkgs.bubblewrap}/bin:${pkgs.coreutils}/bin" "ls";
+          expectedE = {
+            strict = lines "fugu-bot-ctl-e-strict" (ctlEnv "" "/run/current-system/sw/bin");
+            shell = lines "fugu-bot-ctl-e-shell" (
+              ctlEnv "ls" "/run/current-system/sw/bin:${pkgs.bubblewrap}/bin:${pkgs.coreutils}/bin"
+            );
           };
+          # Not -p or -E. Kept as whole fragments so a dropped pin still fails.
+          ctlRest = lines "fugu-bot-ctl-rest" [
+            "--expand-environment=no"
+            "--uid=fugu-bot --gid=fugu-bot"
+            "${pin} ${pkg}/bin/fugu-bot \"$@\""
+          ];
 
           failedMsgs =
             sys:
@@ -992,8 +1016,9 @@
               expShellP = expectedCtl.shell;
               expStrictEnvP = expectedCtl.strictEnv;
               expShellEnvP = expectedCtl.shellEnv;
-              expStrictFrags = frags.strict;
-              expShellFrags = frags.shell;
+              expStrictE = expectedE.strict;
+              expShellE = expectedE.shell;
+              expCtlRest = ctlRest;
               okStrict = failedMsgs strict;
               okShell = failedMsgs shell;
               okStrictEnv = failedMsgs strictEnv;
@@ -1035,25 +1060,27 @@
               [ "$got_env" = "$want_env" ] || fail "$1 has $got_env Environment= lines, expected $want_env"
             }
 
-            # -p arguments, quoted or not, as a multiset of payloads.
-            extract_p() {
+            # Payloads of one systemd-run flag (-p or -E), quoted or not.
+            # Compared as a multiset, so an appended flag fails.
+            extract_flag() {
               awk '
                 /\\$/ { sub(/\\$/, ""); printf "%s", $0; next }
                 { print }
-              ' "$1" | awk '
+              ' "$1" | awk -v flag="$2" '
                 BEGIN { qch = sprintf("%c", 39) }
                 {
                   s = $0
-                  while (match(s, /(^|[[:space:]])-p[[:space:]]/)) {
+                  re = "(^|[[:space:]])-" flag "[[:space:]]"
+                  while (match(s, re)) {
                     s = substr(s, RSTART + RLENGTH)
                     if (substr(s, 1, 1) == qch) {
                       rest = substr(s, 2)
                       q = index(rest, qch)
-                      if (q == 0) { print "unterminated -p quote" > "/dev/stderr"; exit 1 }
+                      if (q == 0) { print "unterminated -" flag " quote" > "/dev/stderr"; exit 1 }
                       print substr(rest, 1, q - 1)
                       s = substr(rest, q + 1)
                     } else {
-                      if (!match(s, /^[^[:space:]]+/)) { print "bad -p" > "/dev/stderr"; exit 1 }
+                      if (!match(s, /^[^[:space:]]+/)) { print "bad -" flag > "/dev/stderr"; exit 1 }
                       print substr(s, 1, RLENGTH)
                       s = substr(s, RLENGTH + 1)
                     }
@@ -1061,19 +1088,23 @@
                 }
               '
             }
-            check_ctl() {
-              script="$1/bin/fugu-bot-ctl"
-              got=$(extract_p "$script" | LC_ALL=C sort)
+            check_multiset() {
+              got=$(extract_flag "$1" "$3" | LC_ALL=C sort)
               want=$(LC_ALL=C sort "$2")
               if [ "$got" != "$want" ]; then
-                echo "fugu-bot-eval: $script -p list differs from the expected multiset" >&2
+                echo "fugu-bot-eval: $1 -$3 list differs from the expected multiset" >&2
                 diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") >&2 || true
                 exit 1
               fi
+            }
+            check_ctl() { # package -p-file -E-file
+              script="$1/bin/fugu-bot-ctl"
+              check_multiset "$script" "$2" p
+              check_multiset "$script" "$3" E
               while IFS= read -r frag; do
                 [ -n "$frag" ] || continue
                 grep -qF -- "$frag" "$script" || fail "$script is missing: $frag"
-              done < "$3"
+              done < "$expCtlRest"
               if grep -q ExecStartPre "$script"; then fail "$script has an ExecStartPre"; fi
               if grep -q -- "-p 'User=" "$script" || grep -q -- "-p 'Group=" "$script"; then
                 fail "$script passes -p User= or Group="
@@ -1101,10 +1132,10 @@
               if grep -q 'bubblewrap\|bwrap' "$u"; then fail "$u mentions bwrap"; fi
             done
 
-            check_ctl "$strictCtl" "$expStrictP" "$expStrictFrags"
-            check_ctl "$shellCtl" "$expShellP" "$expShellFrags"
-            check_ctl "$strictEnvCtl" "$expStrictEnvP" "$expStrictFrags"
-            check_ctl "$shellEnvCtl" "$expShellEnvP" "$expShellFrags"
+            check_ctl "$strictCtl" "$expStrictP" "$expStrictE"
+            check_ctl "$shellCtl" "$expShellP" "$expShellE"
+            check_ctl "$strictEnvCtl" "$expStrictEnvP" "$expStrictE"
+            check_ctl "$shellEnvCtl" "$expShellEnvP" "$expShellE"
             if grep -q bubblewrap "$strictCtl/bin/fugu-bot-ctl"; then fail "strict ctl has bubblewrap on PATH"; fi
             if grep -q bubblewrap "$strictEnvCtl/bin/fugu-bot-ctl"; then fail "strict environmentFile ctl has bubblewrap on PATH"; fi
 

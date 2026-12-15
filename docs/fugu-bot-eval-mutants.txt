@@ -6,7 +6,23 @@ The check is nix build .#checks.x86_64-linux.fugu-bot-eval (eval cache off).
 A kill means that build failed in the check, on the line named below.
 The unmutated tree builds.
 
-Killed (11)
+The #63 verdict (claim 2) lists these loosening directives that the old
+check let through. All nine are in this file. None were missing.
+
+  ReadWritePaths=/                  read-write-paths
+  BindPaths                         bind-paths
+  PrivateNetwork=false              private-network-false
+  IPAddressAllow=any                ip-address-allow-any
+  DeviceAllow                       device-allow
+  ExecStartPost                     exec-start-post
+  LD_PRELOAD env                    ld-preload-env
+  appended ctl -p NoNewPrivileges=false   ctl-p-nonewprivileges-false
+  appended ctl -p ReadWritePaths=/  ctl-p-read-write-paths
+
+Also run: the AF_NETLINK regression, an EnvironmentFile tamper, and an
+extra ctl -E LD_PRELOAD.
+
+Killed (12). No survivors.
 
 read-write-paths
   Common set gains ReadWritePaths = [ "/" ].
@@ -58,11 +74,6 @@ environment-file-tamper
   Killed: [Service] equality on the environmentFile variant.
   Extra line: EnvironmentFile=/etc/fugu-bot/tampered.env.
 
-Survivor (1)
-
 ctl-e-ld-preload
   fugu-bot-ctl appends -E 'LD_PRELOAD=/tmp/libevil.so' before -E PATH.
-  The build succeeds. The check compares the -p list as a multiset and
-  requires specific -E fragments (PATH, the allowlist, the unsandboxed pin).
-  It does not reject an additional -E flag. The unit Environment= form of
-  LD_PRELOAD is a separate mutant and is killed.
+  Killed: -E multiset differs. Extra payload LD_PRELOAD=/tmp/libevil.so.
