@@ -1,0 +1,40 @@
+name: extra-fugu-socket
+exit: 1
+seconds: 11.297
+note: Adds systemd.sockets.fugu-bot listening on 0.0.0.0:8080.
+
+error: Cannot build '/nix/store/8mm7fskc4yx9m0r3rg1s97jp4yj0w4ks-fugu-bot-eval.drv'.
+       > fugu-bot-eval: strict fugu unit names differ
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 6 derivations will be built:
+  /nix/store/4aw1ppm0ah2vk9gank9gw9zlxcnbmpkv-unit-fugu-bot.socket.drv
+  /nix/store/6qfnqv7m0446j2b69i70kfw8q5d5rc4w-system-units.drv
+  /nix/store/a7fa5vbz09qd12lc3bscb4y0230dq577-system-units.drv
+  /nix/store/j8x0vm5np6604dm84r1yi6ky72ni5b2s-system-units.drv
+  /nix/store/xq1vax73sgk7vx2irycdazjp3hpw1yrf-system-units.drv
+  /nix/store/8mm7fskc4yx9m0r3rg1s97jp4yj0w4ks-fugu-bot-eval.drv
+building '/nix/store/4aw1ppm0ah2vk9gank9gw9zlxcnbmpkv-unit-fugu-bot.socket.drv'...
+building '/nix/store/6qfnqv7m0446j2b69i70kfw8q5d5rc4w-system-units.drv'...
+building '/nix/store/a7fa5vbz09qd12lc3bscb4y0230dq577-system-units.drv'...
+building '/nix/store/j8x0vm5np6604dm84r1yi6ky72ni5b2s-system-units.drv'...
+building '/nix/store/xq1vax73sgk7vx2irycdazjp3hpw1yrf-system-units.drv'...
+building '/nix/store/8mm7fskc4yx9m0r3rg1s97jp4yj0w4ks-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/8mm7fskc4yx9m0r3rg1s97jp4yj0w4ks-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/4y2g8kbaz40gpcavrc52xyh6k5nf2b9s-fugu-bot-eval
+       Last 9 log lines:
+       > fugu-bot-eval: strict fugu unit names differ
+       > --- /dev/fd/63   2026-12-16 01:06:24.395708915 +0000
+       > +++ /dev/fd/62      2026-12-16 01:06:24.395708915 +0000
+       > @@ -1,4 +1,5 @@
+       >  fugu-bot-verify.service
+       >  fugu-bot-verify.timer
+       >  fugu-bot.service
+       > +fugu-bot.socket
+       >  fugu-bot.timer
+       For full logs, run:
+         nix log /nix/store/8mm7fskc4yx9m0r3rg1s97jp4yj0w4ks-fugu-bot-eval.drv

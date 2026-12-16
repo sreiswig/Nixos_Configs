@@ -1,0 +1,30 @@
+name: override-strategy
+exit: 1
+seconds: 16.635
+note: fugu-bot.service overrideStrategy = "asDropin" (default is asDropinIfExists).
+
+error: Cannot build '/nix/store/d016wf78lwb2phlhzxf8si89jw9fs3c2-fugu-bot-eval.drv'.
+       > fugu-bot-eval: strict overrideStrategy is not the default asDropinIfExists: fugu-bot.service=asDropin
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 5 derivations will be built:
+  /nix/store/526i16b9zx80kw1ppg3grip9201c8nhx-system-units.drv
+  /nix/store/njp7q028f4amdhf5zn4g8g6rhp4q0r6k-system-units.drv
+  /nix/store/rhqdk6kkfnlqq8z4jgsrxpbva9h1v4zm-system-units.drv
+  /nix/store/rkp75c3a094g6fdd0j2l0hf6gv2ab4d3-system-units.drv
+  /nix/store/d016wf78lwb2phlhzxf8si89jw9fs3c2-fugu-bot-eval.drv
+building '/nix/store/526i16b9zx80kw1ppg3grip9201c8nhx-system-units.drv'...
+building '/nix/store/njp7q028f4amdhf5zn4g8g6rhp4q0r6k-system-units.drv'...
+building '/nix/store/rhqdk6kkfnlqq8z4jgsrxpbva9h1v4zm-system-units.drv'...
+building '/nix/store/rkp75c3a094g6fdd0j2l0hf6gv2ab4d3-system-units.drv'...
+building '/nix/store/d016wf78lwb2phlhzxf8si89jw9fs3c2-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/d016wf78lwb2phlhzxf8si89jw9fs3c2-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/bpasdvyr564l3l7v6i2kga7bvj1vwshm-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: strict overrideStrategy is not the default asDropinIfExists: fugu-bot.service=asDropin
+       For full logs, run:
+         nix log /nix/store/d016wf78lwb2phlhzxf8si89jw9fs3c2-fugu-bot-eval.drv
