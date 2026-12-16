@@ -1,28 +1,26 @@
-fugu-bot-eval loosening mutants
-Follow-up to #63. This file is not imported by the flake.
+fugu-bot-eval mutants
+Follow-up to #64. This file is not imported by the flake.
 
 Each mutant is one edit to modules/services/fugu-bot.nix on this tree.
-The check is nix build .#checks.x86_64-linux.fugu-bot-eval (eval cache off).
-A kill means that build failed in the check, on the line named below.
-The unmutated tree builds.
+The check is nix build .#checks.x86_64-linux.fugu-bot-eval (eval cache off,
+offline after the first warm build). A kill means that build failed in the
+check, on the line named below. The unmutated tree builds.
 
-The #63 verdict (claim 2) lists these loosening directives that the old
-check let through. All nine are in this file. None were missing.
+Logs: docs/fugu-bot-eval-sweep/<nn>-<name>.log and results.jsonl.
+32 killed, 0 survived in this sweep. That is not full coverage. The gaps
+below still pass.
 
-  ReadWritePaths=/                  read-write-paths
-  BindPaths                         bind-paths
-  PrivateNetwork=false              private-network-false
-  IPAddressAllow=any                ip-address-allow-any
-  DeviceAllow                       device-allow
-  ExecStartPost                     exec-start-post
-  LD_PRELOAD env                    ld-preload-env
-  appended ctl -p NoNewPrivileges=false   ctl-p-nonewprivileges-false
-  appended ctl -p ReadWritePaths=/  ctl-p-read-write-paths
+Ctl flag decision: reject. The parser accepts only a separate -p or -E
+token before the systemd-run command. It rejects -pX, --property=X,
+--property X, -EX, --setenv=X, --setenv X, and any -p, -E, --property, or
+--setenv after the command or a -- boundary. Those forms are not folded
+into the -p and -E multisets. A spelling change of an existing flag fails
+even when the payload is the same.
 
-Also run: the AF_NETLINK regression, an EnvironmentFile tamper, and an
-extra ctl -E LD_PRELOAD.
+SystemCallFilter order is pinned on the unit and on the ctl -p list,
+including which entry is first. Other keys in a section are a multiset.
 
-Killed (12). No survivors.
+Killed (32).
 
 read-write-paths
   Common set gains ReadWritePaths = [ "/" ].
@@ -45,35 +43,161 @@ device-allow
   Killed: [Service] equality, extra DeviceAllow=/dev/null rwm.
 
 exec-start-post
-  Common set gains ExecStartPost = [ coreutils true ].
+  Common set gains ExecStartPost = ${pkgs.coreutils}/bin/true.
   Killed: [Service] equality, extra ExecStartPost= line.
 
 ld-preload-env
   Unit environment gains LD_PRELOAD=/tmp/libevil.so.
   Killed: [Service] equality. Environment= lines 22, expected 21.
-  Extra line: Environment="LD_PRELOAD=/tmp/libevil.so".
 
 ctl-p-nonewprivileges-false
-  fugu-bot-ctl appends -p 'NoNewPrivileges=false'.
+  fugu-bot-ctl appends -p 'NoNewPrivileges=false' before the command.
   Killed: -p multiset differs. Extra payload NoNewPrivileges=false.
 
 ctl-p-read-write-paths
-  fugu-bot-ctl appends -p 'ReadWritePaths=/'.
+  fugu-bot-ctl appends -p 'ReadWritePaths=/' before the command.
   Killed: -p multiset differs. Extra payload ReadWritePaths=/.
 
 af-netlink-on-shell-verify
-  Common RestrictAddressFamilies appends AF_NETLINK when the shell is enabled,
-  which is the pre-fix behavior. bwrapProfile still replaces that list, so the
-  shell service is unchanged and shell-mode verify gains AF_NETLINK.
+  Common RestrictAddressFamilies appends AF_NETLINK when the shell is enabled.
+  bwrapProfile still replaces that list, so the shell service is unchanged
+  and shell-mode verify gains AF_NETLINK.
   Killed: shell fugu-bot-verify.service [Service] equality.
   Extra line: RestrictAddressFamilies=AF_NETLINK.
 
 environment-file-tamper
   When environmentFile is set, the unit renders
-  EnvironmentFile=/etc/fugu-bot/tampered.env instead of the configured path.
+  EnvironmentFile=/etc/fugu-bot/tampered.env.
   Killed: [Service] equality on the environmentFile variant.
-  Extra line: EnvironmentFile=/etc/fugu-bot/tampered.env.
 
 ctl-e-ld-preload
-  fugu-bot-ctl appends -E 'LD_PRELOAD=/tmp/libevil.so' before -E PATH.
+  fugu-bot-ctl appends -E 'LD_PRELOAD=/tmp/libevil.so' before the command.
   Killed: -E multiset differs. Extra payload LD_PRELOAD=/tmp/libevil.so.
+
+drop-in-conf
+  environment.etc."systemd/system/fugu-bot.service.d/weaken.conf" sets
+  NoNewPrivileges=no and ProtectSystem=no. The main unit text is unchanged.
+  Killed: environment.etc has a fugu drop-in.
+
+override-strategy
+  systemd.services.fugu-bot.overrideStrategy = "asDropin".
+  The default is asDropinIfExists.
+  Killed: overrideStrategy is not the default.
+
+extra-fugu-socket
+  systemd.sockets.fugu-bot listens on 0.0.0.0:8080.
+  Killed: fugu unit name set. Extra name fugu-bot.socket.
+  The socket name set would also fail. The name check runs first.
+
+extra-fugu-service
+  systemd.services.fugu-extra is added.
+  Killed: fugu unit name set. Extra name fugu-extra.service.
+
+joins-namespace-of
+  fugu-bot.service unitConfig.JoinsNamespaceOf = "systemd-logind.service".
+  Killed: [Unit] equality. Extra line JoinsNamespaceOf=systemd-logind.service.
+
+install-tamper
+  fugu-bot.service wantedBy = [ "multi-user.target" ].
+  Killed: generated systemd tree fugu paths.
+  Extra path multi-user.target.wants/fugu-bot.service.
+  The [Install] section pin would also fail. The tree check runs first.
+
+indented-key
+  UMask's value injects a newline and an indented " NoNewPrivileges=no".
+  The column-0 UMask=0077 line is unchanged, so the old regex would skip
+  the indented line.
+  Killed: parser rejects a line that is not Key=value at column 0.
+
+key-equals-value-spaces
+  UMask's value injects a newline and "ProtectSystem = no".
+  Killed: parser rejects "Key = value" (space before =).
+
+ctl-attached-p
+  fugu-bot-ctl appends -pNoNewPrivileges=false.
+  Killed: forbidden attached -p.
+
+ctl-property-eq
+  fugu-bot-ctl appends --property=NoNewPrivileges=false.
+  Killed: forbidden ctl form --property=.
+
+ctl-property-space
+  fugu-bot-ctl appends --property 'NoNewPrivileges=false'.
+  Killed: forbidden ctl form --property.
+
+ctl-attached-E
+  fugu-bot-ctl appends -ELD_PRELOAD=/tmp/libevil.so.
+  Killed: forbidden attached -E.
+
+ctl-setenv-eq
+  fugu-bot-ctl appends --setenv=LD_PRELOAD=/tmp/libevil.so.
+  Killed: forbidden ctl form --setenv=.
+
+ctl-setenv-space
+  fugu-bot-ctl appends --setenv 'LD_PRELOAD=/tmp/libevil.so'.
+  Killed: forbidden ctl form --setenv.
+
+ctl-p-after-command
+  fugu-bot-ctl places -p 'NoNewPrivileges=false' after pinEnv, which is
+  the systemd-run command.
+  Killed: -p after the command.
+
+scf-reorder
+  strictProfile SystemCallFilter lists ~@privileged before @system-service.
+  The multiset of lines is unchanged. The first entry selects deny mode.
+  Killed: SystemCallFilter order on fugu-bot.service.
+  The same list feeds fugu-bot-ctl, whose -p order is pinned too. The unit
+  check runs first.
+
+assert-relative-env-file
+  Drops lib.hasPrefix "/" from the environmentFile assertion.
+  storeEnvFile still fails, because a store path is absolute.
+  Killed: negative case relativeEnvFile did not fire (got empty).
+
+assert-empty-allowlist
+  Drops n != "" from the shellAllowlist assertion.
+  The path and dot negatives still fire.
+  Killed: negative case emptyAllowlist did not fire (got empty).
+
+assert-del-env-file
+  Drops cfg.environmentFile != null from the live-telegram assertion.
+  The older liveTelegram negative still fires, because allowedUserIds is
+  also empty.
+  Killed: negative case liveTelegramNoEnv did not fire (got empty).
+
+assert-live-ids
+  Drops cfg.telegram.allowedUserIds != [] from the live-telegram assertion.
+  The older liveTelegram negative still fires, because environmentFile is
+  also null.
+  Killed: negative case liveTelegramNoIds did not fire (got empty).
+
+Known gaps (these still pass, or were not claimed)
+
+host-overrides
+  The check evaluates modules/services/fugu-bot.nix alone.
+  A host module that imports it and then sets serviceConfig, a drop-in,
+  JoinsNamespaceOf, or overrideStrategy is outside this eval.
+  Intentionally unaddressed. Separate design call.
+
+environment-file-mode
+  The module text says the env file is root-owned mode 0600.
+  Nothing creates the file or checks its mode. A world-readable file passes.
+
+nixpkgs-path-pins
+  LOCALE_ARCHIVE, TZDIR, and the default PATH are pinned to nixpkgs store
+  paths. The socket unit set is pinned to nix-daemon.socket,
+  systemd-journald-audit.socket, and systemd-pcrextend.socket.
+  A nixpkgs bump can fail the check when hardening did not change.
+
+toplevel-eval-only
+  toplevel.drvPath is forced while the check evaluates and is not a builder
+  input. The NixOS closure is not built. nix flake check --no-build skips
+  the builder-side pins.
+
+non-scf-reorder
+  Section lines other than SystemCallFilter are a multiset.
+  Reordering RestrictAddressFamilies, or any other non-SystemCallFilter key,
+  still passes.
+
+unit-comments
+  Comment lines and blank lines in a unit are ignored.

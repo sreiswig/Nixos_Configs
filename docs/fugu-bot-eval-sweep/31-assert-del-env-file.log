@@ -1,0 +1,22 @@
+name: assert-del-env-file
+exit: 1
+seconds: 11.665
+note: Drops the environmentFile conjunct of the live-telegram assertion.
+
+error: Cannot build '/nix/store/ihihmy2wycpqy3clzh73zqbm9hq2ak2i-fugu-bot-eval.drv'.
+       > fugu-bot-eval: negative case liveTelegramNoEnv: got:
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+this derivation will be built:
+  /nix/store/ihihmy2wycpqy3clzh73zqbm9hq2ak2i-fugu-bot-eval.drv
+building '/nix/store/ihihmy2wycpqy3clzh73zqbm9hq2ak2i-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/ihihmy2wycpqy3clzh73zqbm9hq2ak2i-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/qw4ipdpz6kqq2chs11kpkba2js29591g-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: negative case liveTelegramNoEnv: got:
+       For full logs, run:
+         nix log /nix/store/ihihmy2wycpqy3clzh73zqbm9hq2ak2i-fugu-bot-eval.drv

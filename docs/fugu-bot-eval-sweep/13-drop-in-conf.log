@@ -1,0 +1,22 @@
+name: drop-in-conf
+exit: 1
+seconds: 10.113
+note: Adds fugu-bot.service.d/weaken.conf with NoNewPrivileges=no and ProtectSystem=no.
+
+error: Cannot build '/nix/store/45via647q7ix0jhywwryqlp81vgk5shi-fugu-bot-eval.drv'.
+       > fugu-bot-eval: strict environment.etc has a fugu drop-in or extra unit: systemd/system/fugu-bot.service.d/weaken.conf
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+this derivation will be built:
+  /nix/store/45via647q7ix0jhywwryqlp81vgk5shi-fugu-bot-eval.drv
+building '/nix/store/45via647q7ix0jhywwryqlp81vgk5shi-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/45via647q7ix0jhywwryqlp81vgk5shi-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/h6iwdwbnir18k2w6jjfr7qyldqkr6raj-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: strict environment.etc has a fugu drop-in or extra unit: systemd/system/fugu-bot.service.d/weaken.conf
+       For full logs, run:
+         nix log /nix/store/45via647q7ix0jhywwryqlp81vgk5shi-fugu-bot-eval.drv

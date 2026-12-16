@@ -1,0 +1,22 @@
+name: assert-live-ids
+exit: 1
+seconds: 11.364
+note: Drops the allowedUserIds conjunct of the live-telegram assertion.
+
+error: Cannot build '/nix/store/8xf5ifpzqwh5c50cbl82i8h83jnny60k-fugu-bot-eval.drv'.
+       > fugu-bot-eval: negative case liveTelegramNoIds: got:
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+this derivation will be built:
+  /nix/store/8xf5ifpzqwh5c50cbl82i8h83jnny60k-fugu-bot-eval.drv
+building '/nix/store/8xf5ifpzqwh5c50cbl82i8h83jnny60k-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/8xf5ifpzqwh5c50cbl82i8h83jnny60k-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/mgw93lg0qvral96p376s5lzcqbj4c2gv-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: negative case liveTelegramNoIds: got:
+       For full logs, run:
+         nix log /nix/store/8xf5ifpzqwh5c50cbl82i8h83jnny60k-fugu-bot-eval.drv

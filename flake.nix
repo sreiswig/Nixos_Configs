@@ -537,25 +537,38 @@
       # enabled in the strict profile (shellAllowlist = [ ]) and the shell
       # profile (shellAllowlist = [ "ls" ]), with a stub package, and the same
       # two profiles with environmentFile set. It pins:
-      #   - every [Service] Key= line of fugu-bot.service and
-      #     fugu-bot-verify.service, strict and shell, compared by equality.
-      #     An extra key fails. Every Environment= line is in that set, so
-      #     the Environment= count is exact;
-      #   - the fugu-bot-ctl systemd-run -p list and -E list, each compared
-      #     as a multiset, so an extra flag of either kind fails;
+      #   - the full rendered text of fugu-bot.service, fugu-bot.timer,
+      #     fugu-bot-verify.service, and fugu-bot-verify.timer (strict, shell,
+      #     and both environmentFile variants). Every section is compared
+      #     ([Unit], [Service], [Timer], [Install]). Lines inside a section
+      #     are a multiset, except SystemCallFilter, whose order is pinned
+      #     (the first entry selects allow or deny mode);
+      #   - a plain Key=value line at column 0. Indented keys and "Key = value"
+      #     fail. Comments and blank lines are ignored;
+      #   - the exact set of fugu-* unit names, the exact set of socket unit
+      #     names on this minimal system, overrideStrategy left at its default
+      #     (asDropinIfExists), no aliases, and no fugu drop-in in
+      #     environment.etc or in the generated systemd/system tree;
+      #   - the fugu-bot-ctl systemd-run argv. Only a separate "-p" or "-E"
+      #     token before the command is accepted. Attached forms (-pX, -EX),
+      #     long forms (--property, --setenv), and any of those flags after
+      #     the command or a "--" boundary are rejected. -p and -E payloads
+      #     are multisets. SystemCallFilter -p order is pinned;
       #   - EnvironmentFile=/etc/fugu-bot/fugu-bot.env on the environmentFile
-      #     variant, on all four units and as the matching ctl -p flag;
-      #   - the module assertions (negative cases) and the null-package case.
+      #     variant, on all four service units and as the matching ctl -p flag;
+      #   - the module assertions (negative cases, including the conjuncts
+      #     that a single combined negative does not cover) and the
+      #     null-package case.
       # Expected lines are written here on purpose. Reading them back out of
       # the module would let the check agree with a weakened module.
       # It does not run systemd or bwrap, so it does not prove the sandbox
-      # works at runtime, and it does not see host drop-ins. Instantiating
-      # toplevel.drvPath proves the system evaluates. That path is not a
-      # builder input (its string context would build the NixOS closure, and
-      # test -n on the path only checked that the string was non-empty), so
-      # this check does not build the closure. The pins live in the builder,
-      # so nix flake check --no-build skips them; CI runs a plain nix flake
-      # check, which builds this.
+      # works at runtime. Host-level overrides are out of scope: the module
+      # is evaluated alone. Instantiating toplevel.drvPath proves the system
+      # evaluates. That path is not a builder input (its string context would
+      # build the NixOS closure, and test -n on the path only checked that
+      # the string was non-empty), so this check does not build the closure.
+      # The pins live in the builder, so nix flake check --no-build skips
+      # them; CI runs a plain nix flake check, which builds this.
       fugu-bot-eval =
         let
           pkgs = nixpkgs.legacyPackages.${system};
@@ -719,6 +732,26 @@
             "Group=fugu-bot"
             "Type=oneshot"
           ];
+          # Full unit text. Section order does not matter to the checker.
+          # SystemCallFilter stays in list order so the order pin can see it.
+          serviceUnit =
+            command: storeName: body:
+            pkgs.writeText "fugu-unit-${storeName}" (
+              "[Unit]\n"
+              + lib.concatStringsSep "\n" (
+                if command == "verify" then
+                  [ "Description=fugu-bot event-log hash chain verify (read-only)" ]
+                else
+                  [
+                    "After=network-online.target"
+                    "Description=fugu-bot Telegram poll (one getUpdates call)"
+                    "Wants=network-online.target"
+                  ]
+              )
+              + "\n\n[Service]\n"
+              + lib.concatStringsSep "\n" body
+              + "\n"
+            );
           mkExpected =
             {
               name,
@@ -731,7 +764,7 @@
               bwrap ? false,
               environmentFile ? null,
             }:
-            lines "fugu-bot-${name}" (
+            serviceUnit command name (
               envLines allow unitPath
               ++ hardening
               ++ profile
@@ -827,9 +860,84 @@
             };
           };
 
+          # Timers do not vary with the shell profile or environmentFile.
+          # [Unit] is empty. [Install] is the wantedBy symlink source.
+          timerText =
+            storeName: timerLines:
+            pkgs.writeText storeName (
+              "[Unit]\n\n[Timer]\n"
+              + lib.concatStringsSep "\n" timerLines
+              + "\n\n[Install]\nWantedBy=timers.target\n"
+            );
+          expectedPollTimer = timerText "fugu-bot-timer" [
+            "OnBootSec=2min"
+            "OnUnitInactiveSec=30s"
+          ];
+          expectedVerifyTimer = timerText "fugu-bot-verify-timer" [
+            "OnCalendar=daily"
+            "Persistent=true"
+            "RandomizedDelaySec=30min"
+          ];
+
+          fuguUnitList = [
+            "fugu-bot.service"
+            "fugu-bot.timer"
+            "fugu-bot-verify.service"
+            "fugu-bot-verify.timer"
+          ];
+          joinLines = xs: lib.concatStringsSep "\n" xs;
+          fuguNamesOf =
+            sys:
+            joinLines (
+              lib.filter (n: lib.hasInfix "fugu" n) (lib.attrNames sys.config.systemd.units)
+            );
+          socketNamesOf =
+            sys:
+            joinLines (
+              lib.filter (n: lib.hasSuffix ".socket" n) (lib.attrNames sys.config.systemd.units)
+            );
+          strategiesOf =
+            sys:
+            joinLines (
+              map (n: "${n}=${sys.config.systemd.units.${n}.overrideStrategy}") fuguUnitList
+            );
+          aliasesOf =
+            sys:
+            joinLines (
+              map (n: lib.concatStringsSep "," (sys.config.systemd.units.${n}.aliases or [ ])) fuguUnitList
+            );
+          # Drop-ins added as their own environment.etc entries, outside the
+          # generated systemd/system directory.
+          etcFuguOf =
+            sys:
+            joinLines (
+              lib.filter (
+                n:
+                lib.hasInfix "fugu" n
+                || lib.hasInfix ".service.d/" n
+                || lib.hasInfix ".timer.d/" n
+                || lib.hasInfix ".socket.d/" n
+              ) (lib.attrNames sys.config.environment.etc)
+            );
+          unitsDirOf = sys: sys.config.environment.etc."systemd/system".source;
+          expFuguNames = joinLines [
+            "fugu-bot-verify.service"
+            "fugu-bot-verify.timer"
+            "fugu-bot.service"
+            "fugu-bot.timer"
+          ];
+          # Sockets the minimal NixOS module set emits. An added socket fails.
+          # A nixpkgs bump that adds a default socket fails this pin too.
+          expSocketNames = joinLines [
+            "nix-daemon.socket"
+            "systemd-journald-audit.socket"
+            "systemd-pcrextend.socket"
+          ];
+
           # Payloads of systemd-run -p flags. One entry per -p. Lists other
           # than SystemCallFilter are space-joined; SystemCallFilter is one
-          # -p per element. User, Group and ExecStartPre are not -p flags.
+          # -p per element, in module list order (the order is pinned).
+          # User, Group and ExecStartPre are not -p flags.
           ctlCommon = [
             "AmbientCapabilities="
             "CapabilityBoundingSet="
@@ -874,8 +982,8 @@
             "ProtectKernelTunables=false"
             "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"
             "RestrictNamespaces=user mnt pid net"
-            "SystemCallFilter=@mount"
             "SystemCallFilter=@system-service"
+            "SystemCallFilter=@mount"
           ];
           expectedCtl = {
             strict = lines "fugu-bot-ctl-p-strict" ctlStrict;
@@ -971,6 +1079,38 @@
               extra.readRoots = [ "relative/dir" ];
               msg = "services.fugu-bot.readRoots must be absolute paths.";
             }
+            # Conjuncts the cases above do not isolate. Each one still passes
+            # if that conjunct is deleted and only the older negatives run.
+            {
+              name = "relativeEnvFile";
+              extra.environmentFile = "secrets.env";
+              msg = "services.fugu-bot.environmentFile must be an absolute host path outside the Nix store.";
+            }
+            {
+              name = "emptyAllowlist";
+              extra.shellAllowlist = [ "" ];
+              msg = "services.fugu-bot.shellAllowlist entries must be bare command names (fugu-bot rejects paths).";
+            }
+            {
+              name = "liveTelegramNoIds";
+              extra = {
+                environmentFile = envFilePath;
+                telegram = {
+                  enable = true;
+                  dryRun = false;
+                };
+              };
+              msg = "services.fugu-bot.telegram live polling needs environmentFile and a non-empty allowedUserIds.";
+            }
+            {
+              name = "liveTelegramNoEnv";
+              extra.telegram = {
+                enable = true;
+                dryRun = false;
+                allowedUserIds = [ 1 ];
+              };
+              msg = "services.fugu-bot.telegram live polling needs environmentFile and a non-empty allowedUserIds.";
+            }
           ];
           negEnv = lib.listToAttrs (
             map (c: lib.nameValuePair "neg_${c.name}" (failedMsgs (mkFugu c.extra))) negCases
@@ -1000,6 +1140,41 @@
               strictEnvVerify = unit strictEnv "fugu-bot-verify.service";
               shellEnvService = unit shellEnv "fugu-bot.service";
               shellEnvVerify = unit shellEnv "fugu-bot-verify.service";
+              strictTimer = unit strict "fugu-bot.timer";
+              strictVerifyTimer = unit strict "fugu-bot-verify.timer";
+              shellTimer = unit shell "fugu-bot.timer";
+              shellVerifyTimer = unit shell "fugu-bot-verify.timer";
+              strictEnvTimer = unit strictEnv "fugu-bot.timer";
+              strictEnvVerifyTimer = unit strictEnv "fugu-bot-verify.timer";
+              shellEnvTimer = unit shellEnv "fugu-bot.timer";
+              shellEnvVerifyTimer = unit shellEnv "fugu-bot-verify.timer";
+              expPollTimer = expectedPollTimer;
+              expVerifyTimer = expectedVerifyTimer;
+              strictFuguNames = fuguNamesOf strict;
+              shellFuguNames = fuguNamesOf shell;
+              strictEnvFuguNames = fuguNamesOf strictEnv;
+              shellEnvFuguNames = fuguNamesOf shellEnv;
+              strictSocketNames = socketNamesOf strict;
+              shellSocketNames = socketNamesOf shell;
+              strictEnvSocketNames = socketNamesOf strictEnv;
+              shellEnvSocketNames = socketNamesOf shellEnv;
+              strictStrategies = strategiesOf strict;
+              shellStrategies = strategiesOf shell;
+              strictEnvStrategies = strategiesOf strictEnv;
+              shellEnvStrategies = strategiesOf shellEnv;
+              strictAliases = aliasesOf strict;
+              shellAliases = aliasesOf shell;
+              strictEnvAliases = aliasesOf strictEnv;
+              shellEnvAliases = aliasesOf shellEnv;
+              strictEtcFugu = etcFuguOf strict;
+              shellEtcFugu = etcFuguOf shell;
+              strictEnvEtcFugu = etcFuguOf strictEnv;
+              shellEnvEtcFugu = etcFuguOf shellEnv;
+              strictUnitsDir = unitsDirOf strict;
+              shellUnitsDir = unitsDirOf shell;
+              strictEnvUnitsDir = unitsDirOf strictEnv;
+              shellEnvUnitsDir = unitsDirOf shellEnv;
+              inherit expFuguNames expSocketNames;
               strictCtl = ctlOf strict;
               shellCtl = ctlOf shell;
               strictEnvCtl = ctlOf strictEnv;
@@ -1037,70 +1212,226 @@
             [ "$strictEnvToplevelOk" = true ] || fail "strict environmentFile toplevel did not evaluate"
             [ "$shellEnvToplevelOk" = true ] || fail "shell environmentFile toplevel did not evaluate"
 
-            # Multiset equality of every [Service] Key= line. Environment=
-            # lines are included, so the count is exact and an extra
-            # Environment= (for example LD_PRELOAD) fails.
-            service_directives() {
+            # Full unit text. Every section is a multiset of Key=value lines.
+            # SystemCallFilter order is pinned. A line that is not a comment, a blank,
+            # a section header, or a column-0 Key=value fails (indented keys and
+            # "Key = value" included).
+            parse_unit() {
               awk '
-                /^\[Service\]$/ { ins=1; next }
-                /^\[/ { ins=0 }
-                ins && /^[A-Za-z][A-Za-z0-9]*=/ { print }
+                function fail(msg) {
+                  print "fugu-bot-eval: " FILENAME ": " msg > "/dev/stderr"
+                  exit 1
+                }
+                BEGIN { sec = "" }
+                /^[[:space:]]*$/ { next }
+                /^[[:space:]]*[;#]/ { next }
+                /^\[[A-Za-z][A-Za-z0-9]*\][[:space:]]*$/ {
+                  line = $0
+                  sub(/[[:space:]]*$/, "", line)
+                  name = substr(line, 2, length(line) - 2)
+                  if (name in seen) fail("duplicate section [" name "]")
+                  seen[name] = 1
+                  sec = name
+                  print "S " name
+                  next
+                }
+                {
+                  if (sec == "") fail("line outside a section: " $0)
+                  if ($0 ~ /^[A-Za-z][A-Za-z0-9-]*=/) {
+                    print "K " $0
+                    next
+                  }
+                  fail("not a plain Key=value at column 0: " $0)
+                }
+              ' "$1"
+            }
+            sections_of() { awk '$1 == "S" { print $2 }' "$1" | LC_ALL=C sort; }
+            keys_of() {
+              awk -v sec="$2" '
+                $1 == "S" { cur = $2; next }
+                $1 == "K" && cur == sec { print substr($0, 3) }
               ' "$1" | LC_ALL=C sort
             }
+            scf_of() {
+              awk '
+                $1 == "S" { cur = $2; next }
+                $1 == "K" && cur == "Service" && index($0, "K SystemCallFilter=") == 1 {
+                  print substr($0, 3)
+                }
+              ' "$1"
+            }
             check_unit() {
-              got=$(service_directives "$1")
-              want=$(LC_ALL=C sort "$2")
-              got_env=$(printf '%s\n' "$got" | grep -c '^Environment=' || true)
-              want_env=$(printf '%s\n' "$want" | grep -c '^Environment=' || true)
-              if [ "$got" != "$want" ]; then
-                echo "fugu-bot-eval: $1 [Service] directives differ (Environment= lines: got $got_env, expected $want_env)" >&2
-                diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") >&2 || true
+              local got_p want_p got_secs want_secs sec got_k want_k got_scf want_scf got_env want_env
+              got_p=$(mktemp)
+              want_p=$(mktemp)
+              parse_unit "$1" > "$got_p"
+              parse_unit "$2" > "$want_p"
+              got_secs=$(sections_of "$got_p")
+              want_secs=$(sections_of "$want_p")
+              if [ "$got_secs" != "$want_secs" ]; then
+                echo "fugu-bot-eval: $1 sections differ" >&2
+                diff -u <(printf '%s\n' "$want_secs") <(printf '%s\n' "$got_secs") >&2 || true
                 exit 1
               fi
-              [ "$got_env" = "$want_env" ] || fail "$1 has $got_env Environment= lines, expected $want_env"
+              for sec in $want_secs; do
+                got_k=$(keys_of "$got_p" "$sec")
+                want_k=$(keys_of "$want_p" "$sec")
+                if [ "$got_k" != "$want_k" ]; then
+                  got_env=$(printf '%s\n' "$got_k" | grep -c '^Environment=' || true)
+                  want_env=$(printf '%s\n' "$want_k" | grep -c '^Environment=' || true)
+                  echo "fugu-bot-eval: $1 [$sec] differs (Environment= lines: got $got_env, expected $want_env)" >&2
+                  diff -u <(printf '%s\n' "$want_k") <(printf '%s\n' "$got_k") >&2 || true
+                  exit 1
+                fi
+              done
+              if printf '%s\n' "$want_secs" | grep -qx Service; then
+                got_scf=$(scf_of "$got_p")
+                want_scf=$(scf_of "$want_p")
+                if [ "$got_scf" != "$want_scf" ]; then
+                  echo "fugu-bot-eval: $1 SystemCallFilter order differs" >&2
+                  diff -u <(printf '%s\n' "$want_scf") <(printf '%s\n' "$got_scf") >&2 || true
+                  exit 1
+                fi
+              fi
+              rm -f "$got_p" "$want_p"
             }
 
-            # Payloads of one systemd-run flag (-p or -E), quoted or not.
-            # Compared as a multiset, so an appended flag fails.
-            extract_flag() {
+            # systemd-run argv. Only a separate -p or -E token before the command is
+            # accepted. Attached forms, --property, --setenv, and any of those after
+            # the command or a -- boundary are rejected.
+            tokenize() {
               awk '
-                /\\$/ { sub(/\\$/, ""); printf "%s", $0; next }
-                { print }
-              ' "$1" | awk -v flag="$2" '
-                BEGIN { qch = sprintf("%c", 39) }
-                {
-                  s = $0
-                  re = "(^|[[:space:]])-" flag "[[:space:]]"
-                  while (match(s, re)) {
-                    s = substr(s, RSTART + RLENGTH)
-                    if (substr(s, 1, 1) == qch) {
-                      rest = substr(s, 2)
-                      q = index(rest, qch)
-                      if (q == 0) { print "unterminated -" flag " quote" > "/dev/stderr"; exit 1 }
-                      print substr(rest, 1, q - 1)
-                      s = substr(rest, q + 1)
-                    } else {
-                      if (!match(s, /^[^[:space:]]+/)) { print "bad -" flag > "/dev/stderr"; exit 1 }
-                      print substr(s, 1, RLENGTH)
-                      s = substr(s, RLENGTH + 1)
-                    }
-                  }
+                function flush() {
+                  if (buf != "") { print buf; buf = "" }
                 }
-              '
+                BEGIN { buf = ""; quote = "" }
+                {
+                  n = length($0)
+                  i = 1
+                  cont = 0
+                  while (i <= n) {
+                    c = substr($0, i, 1)
+                    if (quote == "" && c == "\\" && i == n) { cont = 1; break }
+                    if (quote == "") {
+                      if (c == "\\") {
+                        buf = buf substr($0, i + 1, 1)
+                        i += 2
+                        continue
+                      }
+                      if (c == "'"'"'" || c == "\"") { quote = c; i++; continue }
+                      if (c == " " || c == "\t") { flush(); i++; continue }
+                      buf = buf c
+                      i++
+                      continue
+                    }
+                    if (quote == "'"'"'" && c == "'"'"'") { quote = ""; i++; continue }
+                    if (quote == "\"" && c == "\\") {
+                      buf = buf substr($0, i + 1, 1)
+                      i += 2
+                      continue
+                    }
+                    if (quote == "\"" && c == "\"") { quote = ""; i++; continue }
+                    buf = buf c
+                    i++
+                  }
+                  if (!cont && quote == "") flush()
+                }
+                END { if (quote == "") flush() }
+              ' "$1"
             }
-            check_multiset() {
-              got=$(extract_flag "$1" "$3" | LC_ALL=C sort)
+            parse_systemd_run() {
+              local script="$1"
+              local -a toks props envs scf
+              mapfile -t toks < <(tokenize "$script")
+              local start=-1 i t
+              for i in "''${!toks[@]}"; do
+                case ''${toks[$i]} in
+                  */systemd-run|systemd-run) start=$i; break ;;
+                esac
+              done
+              [ "$start" -ge 0 ] || fail "$script has no systemd-run"
+              local in_cmd=0
+              i=$((start + 1))
+              while [ "$i" -lt "''${#toks[@]}" ]; do
+                t=''${toks[$i]}
+                if [ "$in_cmd" -eq 0 ] && [ "$t" = "--" ]; then
+                  in_cmd=1
+                  i=$((i + 1))
+                  continue
+                fi
+                case "$t" in
+                  --property|--property=*|--setenv|--setenv=*)
+                    fail "$script has forbidden ctl form: $t"
+                    ;;
+                  -p?*)
+                    fail "$script has forbidden attached -p: $t"
+                    ;;
+                  -E?*)
+                    fail "$script has forbidden attached -E: $t"
+                    ;;
+                esac
+                if [ "$in_cmd" -eq 1 ]; then
+                  case "$t" in
+                    -p|-E)
+                      fail "$script has -p or -E after the command: $t"
+                      ;;
+                  esac
+                  i=$((i + 1))
+                  continue
+                fi
+                case "$t" in
+                  -p)
+                    i=$((i + 1))
+                    [ "$i" -lt "''${#toks[@]}" ] || fail "$script has a dangling -p"
+                    props+=("''${toks[$i]}")
+                    case ''${toks[$i]} in
+                      SystemCallFilter=*) scf+=("''${toks[$i]}") ;;
+                    esac
+                    ;;
+                  -E)
+                    i=$((i + 1))
+                    [ "$i" -lt "''${#toks[@]}" ] || fail "$script has a dangling -E"
+                    envs+=("''${toks[$i]}")
+                    ;;
+                  -*)
+                    ;;
+                  *)
+                    in_cmd=1
+                    ;;
+                esac
+                i=$((i + 1))
+              done
+              [ "''${#props[@]}" -gt 0 ] || fail "$script has no -p flags"
+              [ "''${#envs[@]}" -gt 0 ] || fail "$script has no -E flags"
+              printf '%s\n' "''${props[@]}" | LC_ALL=C sort > "$2"
+              printf '%s\n' "''${envs[@]}" | LC_ALL=C sort > "$3"
+              printf '%s\n' "''${scf[@]}" > "$4"
+            }
+            check_lists() {
+              local got want
+              got=$(LC_ALL=C sort "$1")
               want=$(LC_ALL=C sort "$2")
               if [ "$got" != "$want" ]; then
-                echo "fugu-bot-eval: $1 -$3 list differs from the expected multiset" >&2
+                echo "fugu-bot-eval: $3" >&2
                 diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") >&2 || true
                 exit 1
               fi
             }
             check_ctl() { # package -p-file -E-file
-              script="$1/bin/fugu-bot-ctl"
-              check_multiset "$script" "$2" p
-              check_multiset "$script" "$3" E
+              local script="$1/bin/fugu-bot-ctl" got_p got_e got_scf want_scf
+              got_p=$(mktemp)
+              got_e=$(mktemp)
+              got_scf=$(mktemp)
+              parse_systemd_run "$script" "$got_p" "$got_e" "$got_scf"
+              check_lists "$got_p" "$2" "$script -p list differs from the expected multiset"
+              check_lists "$got_e" "$3" "$script -E list differs from the expected multiset"
+              want_scf=$(grep '^SystemCallFilter=' "$2" || true)
+              got_scf_s=$(cat "$got_scf")
+              if [ "$got_scf_s" != "$want_scf" ]; then
+                echo "fugu-bot-eval: $script SystemCallFilter -p order differs" >&2
+                diff -u <(printf '%s\n' "$want_scf") <(printf '%s\n' "$got_scf_s") >&2 || true
+                exit 1
+              fi
               while IFS= read -r frag; do
                 [ -n "$frag" ] || continue
                 grep -qF -- "$frag" "$script" || fail "$script is missing: $frag"
@@ -1109,7 +1440,78 @@
               if grep -q -- "-p 'User=" "$script" || grep -q -- "-p 'Group=" "$script"; then
                 fail "$script passes -p User= or Group="
               fi
+              rm -f "$got_p" "$got_e" "$got_scf"
             }
+
+            sorted_nonempty() {
+              printf '%s\n' "$1" | sed '/^[[:space:]]*$/d' | LC_ALL=C sort
+            }
+            check_names() {
+              local got want
+              got=$(sorted_nonempty "$1")
+              want=$(sorted_nonempty "$2")
+              if [ "$got" != "$want" ]; then
+                echo "fugu-bot-eval: $3" >&2
+                diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") >&2 || true
+                exit 1
+              fi
+            }
+            check_strategies() {
+              local bad
+              bad=$(printf '%s\n' "$1" | sed '/^$/d' | grep -v '=asDropinIfExists$' || true)
+              [ -z "$bad" ] || fail "$2 overrideStrategy is not the default asDropinIfExists: $bad"
+              [ "$(printf '%s\n' "$1" | sed '/^$/d' | wc -l)" -eq 4 ] || fail "$2 strategy count"
+            }
+            check_blank() {
+              local hit
+              hit=$(printf '%s\n' "$1" | sed '/^[[:space:]]*$/d' || true)
+              [ -z "$hit" ] || fail "$2: $hit"
+            }
+            check_tree() {
+              local dir="$1" label="$2" found want
+              found=$(find "$dir" -name '*fugu*' -printf '%P\n' | LC_ALL=C sort)
+              want=$(printf '%s\n' \
+                fugu-bot-verify.service \
+                fugu-bot-verify.timer \
+                fugu-bot.service \
+                fugu-bot.timer \
+                timers.target.wants/fugu-bot-verify.timer \
+                timers.target.wants/fugu-bot.timer | LC_ALL=C sort)
+              if [ "$found" != "$want" ]; then
+                echo "fugu-bot-eval: $label systemd tree fugu paths differ" >&2
+                diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$found") >&2 || true
+                exit 1
+              fi
+              local n
+              for n in fugu-bot.service fugu-bot.timer fugu-bot-verify.service fugu-bot-verify.timer; do
+                if [ -e "$dir/$n.d" ]; then fail "$label has drop-in directory $n.d"; fi
+              done
+            }
+
+            check_names "$strictFuguNames" "$expFuguNames" "strict fugu unit names differ"
+            check_names "$shellFuguNames" "$expFuguNames" "shell fugu unit names differ"
+            check_names "$strictEnvFuguNames" "$expFuguNames" "strict environmentFile fugu unit names differ"
+            check_names "$shellEnvFuguNames" "$expFuguNames" "shell environmentFile fugu unit names differ"
+            check_names "$strictSocketNames" "$expSocketNames" "strict socket unit names differ"
+            check_names "$shellSocketNames" "$expSocketNames" "shell socket unit names differ"
+            check_names "$strictEnvSocketNames" "$expSocketNames" "strict environmentFile socket unit names differ"
+            check_names "$shellEnvSocketNames" "$expSocketNames" "shell environmentFile socket unit names differ"
+            check_strategies "$strictStrategies" "strict"
+            check_strategies "$shellStrategies" "shell"
+            check_strategies "$strictEnvStrategies" "strict environmentFile"
+            check_strategies "$shellEnvStrategies" "shell environmentFile"
+            check_blank "$strictAliases" "strict fugu unit has aliases"
+            check_blank "$shellAliases" "shell fugu unit has aliases"
+            check_blank "$strictEnvAliases" "strict environmentFile fugu unit has aliases"
+            check_blank "$shellEnvAliases" "shell environmentFile fugu unit has aliases"
+            check_blank "$strictEtcFugu" "strict environment.etc has a fugu drop-in or extra unit"
+            check_blank "$shellEtcFugu" "shell environment.etc has a fugu drop-in or extra unit"
+            check_blank "$strictEnvEtcFugu" "strict environmentFile environment.etc has a fugu drop-in or extra unit"
+            check_blank "$shellEnvEtcFugu" "shell environmentFile environment.etc has a fugu drop-in or extra unit"
+            check_tree "$strictUnitsDir" "strict"
+            check_tree "$shellUnitsDir" "shell"
+            check_tree "$strictEnvUnitsDir" "strict environmentFile"
+            check_tree "$shellEnvUnitsDir" "shell environmentFile"
 
             check_unit "$strictService/fugu-bot.service" "$expStrictService"
             check_unit "$shellService/fugu-bot.service" "$expShellService"
@@ -1119,6 +1521,14 @@
             check_unit "$shellEnvService/fugu-bot.service" "$expShellEnvService"
             check_unit "$strictEnvVerify/fugu-bot-verify.service" "$expStrictEnvVerify"
             check_unit "$shellEnvVerify/fugu-bot-verify.service" "$expShellEnvVerify"
+            check_unit "$strictTimer/fugu-bot.timer" "$expPollTimer"
+            check_unit "$shellTimer/fugu-bot.timer" "$expPollTimer"
+            check_unit "$strictEnvTimer/fugu-bot.timer" "$expPollTimer"
+            check_unit "$shellEnvTimer/fugu-bot.timer" "$expPollTimer"
+            check_unit "$strictVerifyTimer/fugu-bot-verify.timer" "$expVerifyTimer"
+            check_unit "$shellVerifyTimer/fugu-bot-verify.timer" "$expVerifyTimer"
+            check_unit "$strictEnvVerifyTimer/fugu-bot-verify.timer" "$expVerifyTimer"
+            check_unit "$shellEnvVerifyTimer/fugu-bot-verify.timer" "$expVerifyTimer"
 
             # bwrap runs only in the shell profile of fugu-bot.service.
             for u in \

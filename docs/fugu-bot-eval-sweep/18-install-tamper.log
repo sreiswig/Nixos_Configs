@@ -1,0 +1,47 @@
+name: install-tamper
+exit: 1
+seconds: 14.182
+note: fugu-bot.service gains wantedBy = [ "multi-user.target" ], which adds [Install].
+
+error: Cannot build '/nix/store/0af39bggqqahv89y47lfdmxfjwd3svsc-fugu-bot-eval.drv'.
+       > fugu-bot-eval: strict systemd tree fugu paths differ
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 9 derivations will be built:
+  /nix/store/1wc5vcrqv1z15hvf3gjy6jabx0yxddb8-unit-fugu-bot.service.drv
+  /nix/store/5m2cll9zacjn1xmzw5cwb28bz9hx54by-system-units.drv
+  /nix/store/9lhv94abbqm218mxa1iff55yk7wzmmfk-unit-fugu-bot.service.drv
+  /nix/store/fv8d2ifka3bsxi9znili7df6isjqcg6i-unit-fugu-bot.service.drv
+  /nix/store/sjvak2s5dc5wf74w6g8m4wacjixrraiq-unit-fugu-bot.service.drv
+  /nix/store/gqncggffxf9h15cx107j6mxzlqacfy0j-system-units.drv
+  /nix/store/paq095pp7ybmm0qb4fzq2w9g40sb12s5-system-units.drv
+  /nix/store/v7c9i3k1q91f62hnb7ixw2rp1awkd46z-system-units.drv
+  /nix/store/0af39bggqqahv89y47lfdmxfjwd3svsc-fugu-bot-eval.drv
+building '/nix/store/1wc5vcrqv1z15hvf3gjy6jabx0yxddb8-unit-fugu-bot.service.drv'...
+building '/nix/store/9lhv94abbqm218mxa1iff55yk7wzmmfk-unit-fugu-bot.service.drv'...
+building '/nix/store/fv8d2ifka3bsxi9znili7df6isjqcg6i-unit-fugu-bot.service.drv'...
+building '/nix/store/sjvak2s5dc5wf74w6g8m4wacjixrraiq-unit-fugu-bot.service.drv'...
+building '/nix/store/5m2cll9zacjn1xmzw5cwb28bz9hx54by-system-units.drv'...
+building '/nix/store/gqncggffxf9h15cx107j6mxzlqacfy0j-system-units.drv'...
+building '/nix/store/paq095pp7ybmm0qb4fzq2w9g40sb12s5-system-units.drv'...
+building '/nix/store/v7c9i3k1q91f62hnb7ixw2rp1awkd46z-system-units.drv'...
+building '/nix/store/0af39bggqqahv89y47lfdmxfjwd3svsc-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/0af39bggqqahv89y47lfdmxfjwd3svsc-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/mdzfc59w0cycaf01ggsaks749ckjqd7r-fugu-bot-eval
+       Last 10 log lines:
+       > fugu-bot-eval: strict systemd tree fugu paths differ
+       > --- /dev/fd/63  2026-12-16 01:07:06.627891514 +0000
+       > +++ /dev/fd/62      2026-12-16 01:07:06.627891514 +0000
+       > @@ -2,5 +2,6 @@
+       >  fugu-bot-verify.timer
+       >  fugu-bot.service
+       >  fugu-bot.timer
+       > +multi-user.target.wants/fugu-bot.service
+       >  timers.target.wants/fugu-bot-verify.timer
+       >  timers.target.wants/fugu-bot.timer
+       For full logs, run:
+         nix log /nix/store/0af39bggqqahv89y47lfdmxfjwd3svsc-fugu-bot-eval.drv

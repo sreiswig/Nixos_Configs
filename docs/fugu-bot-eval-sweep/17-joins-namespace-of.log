@@ -1,0 +1,45 @@
+name: joins-namespace-of
+exit: 1
+seconds: 11.242
+note: fugu-bot.service [Unit] gains JoinsNamespaceOf=systemd-logind.service.
+
+error: Cannot build '/nix/store/9q3wy8dvaf451aa63k8b6ijlcpma4rfm-fugu-bot-eval.drv'.
+       > fugu-bot-eval: /nix/store/kndv676p0jiha9jmkyf0hdk3lrahi6y7-unit-fugu-bot.service/fugu-bot.service [Unit] differs (Environment= lines: got 0, expected 0)
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 9 derivations will be built:
+  /nix/store/71adcj1zmzwsp9fbfafv3n5lzs2r5199-unit-fugu-bot.service.drv
+  /nix/store/479lqg22sk6ynb0ir7lljfjrkg4zf68y-system-units.drv
+  /nix/store/f2dvc8kjcm07mm10cgngscarxd7wblbr-unit-fugu-bot.service.drv
+  /nix/store/mqz0s59y96nbcsj7agijd6ysbl0ziyi5-unit-fugu-bot.service.drv
+  /nix/store/ghqlwcnamh2ynkxqnf0s43a0axs4dpmq-system-units.drv
+  /nix/store/i1pdpcd0745ivm2ghlivmcl1xylcip2s-system-units.drv
+  /nix/store/ifrzbxc7w2wndgdjf4afwc8mixq60a34-unit-fugu-bot.service.drv
+  /nix/store/y18nvr71pdzy93i4axga3nv36nj96dmj-system-units.drv
+  /nix/store/9q3wy8dvaf451aa63k8b6ijlcpma4rfm-fugu-bot-eval.drv
+building '/nix/store/71adcj1zmzwsp9fbfafv3n5lzs2r5199-unit-fugu-bot.service.drv'...
+building '/nix/store/f2dvc8kjcm07mm10cgngscarxd7wblbr-unit-fugu-bot.service.drv'...
+building '/nix/store/ifrzbxc7w2wndgdjf4afwc8mixq60a34-unit-fugu-bot.service.drv'...
+building '/nix/store/mqz0s59y96nbcsj7agijd6ysbl0ziyi5-unit-fugu-bot.service.drv'...
+building '/nix/store/479lqg22sk6ynb0ir7lljfjrkg4zf68y-system-units.drv'...
+building '/nix/store/ghqlwcnamh2ynkxqnf0s43a0axs4dpmq-system-units.drv'...
+building '/nix/store/i1pdpcd0745ivm2ghlivmcl1xylcip2s-system-units.drv'...
+building '/nix/store/y18nvr71pdzy93i4axga3nv36nj96dmj-system-units.drv'...
+building '/nix/store/9q3wy8dvaf451aa63k8b6ijlcpma4rfm-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/9q3wy8dvaf451aa63k8b6ijlcpma4rfm-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/v09riwbic39gym9d4fr5pqv9dzzjxfwk-fugu-bot-eval
+       Last 8 log lines:
+       > fugu-bot-eval: /nix/store/kndv676p0jiha9jmkyf0hdk3lrahi6y7-unit-fugu-bot.service/fugu-bot.service [Unit] differs (Environment= lines: got 0, expected 0)
+       > --- /dev/fd/63       2026-12-16 01:06:52.427828726 +0000
+       > +++ /dev/fd/62      2026-12-16 01:06:52.427828726 +0000
+       > @@ -1,3 +1,4 @@
+       >  After=network-online.target
+       >  Description=fugu-bot Telegram poll (one getUpdates call)
+       > +JoinsNamespaceOf=systemd-logind.service
+       >  Wants=network-online.target
+       For full logs, run:
+         nix log /nix/store/9q3wy8dvaf451aa63k8b6ijlcpma4rfm-fugu-bot-eval.drv

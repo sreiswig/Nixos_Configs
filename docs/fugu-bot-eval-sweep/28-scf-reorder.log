@@ -1,0 +1,69 @@
+name: scf-reorder
+exit: 1
+seconds: 14.603
+note: strictProfile SystemCallFilter puts ~@privileged first.
+
+error: Cannot build '/nix/store/b257sj3d7z1pq5q0a24qj32a1v1m51i7-fugu-bot-eval.drv'.
+       > fugu-bot-eval: /nix/store/xxgzn4k5vhw9mi88ywmdf7086pmyk5b2-unit-fugu-bot.service/fugu-bot.service SystemCallFilter order differs
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 21 derivations will be built:
+  /nix/store/0fhbz2lwb8crrb2y4jxpn5cxs5sgpy01-unit-fugu-bot-verify.service.drv
+  /nix/store/i97jkrzcb0w6jf345qpdlljk1kxrwb34-fugu-bot-ctl.drv
+  /nix/store/m1b95cx2yg49hal3rw0hzlsx3cmxyfxa-system-path.drv
+  /nix/store/2csaqxmsi6vhc0m1sj7rav4amd1v2prb-dbus-1.drv
+  /nix/store/kw743ispwyc865rnn4sp223ijss4ys3d-fugu-bot-ctl.drv
+  /nix/store/cikzbwriv8l9k9xb8iz7h6aah8zpjb6d-system-path.drv
+  /nix/store/l0znpg459mvv4msl9x2h8jvrly99wqnm-dbus-1.drv
+  /nix/store/3irv4pvbfj5qmrsz4y8c6m60vgdxzcq0-X-Restart-Triggers-dbus-broker.drv
+  /nix/store/isq6jj85bk2f3chg8l4brmbnvhya8cvg-X-Restart-Triggers-dbus-broker.drv
+  /nix/store/izzlylpxfskqx5ycazxgki3s0ykfr3v7-unit-dbus-broker.service.drv
+  /nix/store/wvrxkq0nnb8364mmdj1n7sak8hyxiq2y-unit-fugu-bot-verify.service.drv
+  /nix/store/yxkn06q41yijimij27x4fib61la5ifc7-unit-fugu-bot.service.drv
+  /nix/store/5ljdrnr7a4picjhvvcv3p7rzaxfa0dc2-system-units.drv
+  /nix/store/q46qw7xgiir1rzjcmihfrc7glrq6bmkp-unit-fugu-bot-verify.service.drv
+  /nix/store/5mgb0kkpr2d6981bhlr562gxc8nkcsbl-system-units.drv
+  /nix/store/6bfi922vaa6asa71jzjzgfjvajra6gnb-unit-fugu-bot-verify.service.drv
+  /nix/store/7ymzp0j49n214ak0b2s2612knpal1bh9-unit-fugu-bot.service.drv
+  /nix/store/ihp79yl35syz3wkl6sibnl9ljlrpz01b-unit-dbus-broker.service.drv
+  /nix/store/nkpx2vz200f7cv1w9qp9wl3913r6lyyj-system-units.drv
+  /nix/store/p0l8zfkqpsfy6wxm12m6k2bpm1qm1b5f-system-units.drv
+  /nix/store/b257sj3d7z1pq5q0a24qj32a1v1m51i7-fugu-bot-eval.drv
+building '/nix/store/i97jkrzcb0w6jf345qpdlljk1kxrwb34-fugu-bot-ctl.drv'...
+building '/nix/store/kw743ispwyc865rnn4sp223ijss4ys3d-fugu-bot-ctl.drv'...
+building '/nix/store/0fhbz2lwb8crrb2y4jxpn5cxs5sgpy01-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/6bfi922vaa6asa71jzjzgfjvajra6gnb-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/7ymzp0j49n214ak0b2s2612knpal1bh9-unit-fugu-bot.service.drv'...
+building '/nix/store/yxkn06q41yijimij27x4fib61la5ifc7-unit-fugu-bot.service.drv'...
+building '/nix/store/cikzbwriv8l9k9xb8iz7h6aah8zpjb6d-system-path.drv'...
+building '/nix/store/m1b95cx2yg49hal3rw0hzlsx3cmxyfxa-system-path.drv'...
+building '/nix/store/q46qw7xgiir1rzjcmihfrc7glrq6bmkp-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/wvrxkq0nnb8364mmdj1n7sak8hyxiq2y-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/p0l8zfkqpsfy6wxm12m6k2bpm1qm1b5f-system-units.drv'...
+building '/nix/store/5mgb0kkpr2d6981bhlr562gxc8nkcsbl-system-units.drv'...
+building '/nix/store/l0znpg459mvv4msl9x2h8jvrly99wqnm-dbus-1.drv'...
+building '/nix/store/2csaqxmsi6vhc0m1sj7rav4amd1v2prb-dbus-1.drv'...
+building '/nix/store/3irv4pvbfj5qmrsz4y8c6m60vgdxzcq0-X-Restart-Triggers-dbus-broker.drv'...
+building '/nix/store/isq6jj85bk2f3chg8l4brmbnvhya8cvg-X-Restart-Triggers-dbus-broker.drv'...
+building '/nix/store/ihp79yl35syz3wkl6sibnl9ljlrpz01b-unit-dbus-broker.service.drv'...
+building '/nix/store/izzlylpxfskqx5ycazxgki3s0ykfr3v7-unit-dbus-broker.service.drv'...
+building '/nix/store/nkpx2vz200f7cv1w9qp9wl3913r6lyyj-system-units.drv'...
+building '/nix/store/5ljdrnr7a4picjhvvcv3p7rzaxfa0dc2-system-units.drv'...
+building '/nix/store/b257sj3d7z1pq5q0a24qj32a1v1m51i7-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/b257sj3d7z1pq5q0a24qj32a1v1m51i7-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/1v89gqj0isqcq71w7y0m6hdawz88ifhx-fugu-bot-eval
+       Last 8 log lines:
+       > fugu-bot-eval: /nix/store/xxgzn4k5vhw9mi88ywmdf7086pmyk5b2-unit-fugu-bot.service/fugu-bot.service SystemCallFilter order differs
+       > --- /dev/fd/63       2026-12-16 01:09:47.428678882 +0000
+       > +++ /dev/fd/62      2026-12-16 01:09:47.428678882 +0000
+       > @@ -1,3 +1,3 @@
+       > -SystemCallFilter=@system-service
+       >  SystemCallFilter=~@privileged
+       > +SystemCallFilter=@system-service
+       >  SystemCallFilter=~@resources
+       For full logs, run:
+         nix log /nix/store/b257sj3d7z1pq5q0a24qj32a1v1m51i7-fugu-bot-eval.drv
