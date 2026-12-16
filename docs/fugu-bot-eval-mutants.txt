@@ -1,0 +1,79 @@
+fugu-bot-eval loosening mutants
+Follow-up to #63. This file is not imported by the flake.
+
+Each mutant is one edit to modules/services/fugu-bot.nix on this tree.
+The check is nix build .#checks.x86_64-linux.fugu-bot-eval (eval cache off).
+A kill means that build failed in the check, on the line named below.
+The unmutated tree builds.
+
+The #63 verdict (claim 2) lists these loosening directives that the old
+check let through. All nine are in this file. None were missing.
+
+  ReadWritePaths=/                  read-write-paths
+  BindPaths                         bind-paths
+  PrivateNetwork=false              private-network-false
+  IPAddressAllow=any                ip-address-allow-any
+  DeviceAllow                       device-allow
+  ExecStartPost                     exec-start-post
+  LD_PRELOAD env                    ld-preload-env
+  appended ctl -p NoNewPrivileges=false   ctl-p-nonewprivileges-false
+  appended ctl -p ReadWritePaths=/  ctl-p-read-write-paths
+
+Also run: the AF_NETLINK regression, an EnvironmentFile tamper, and an
+extra ctl -E LD_PRELOAD.
+
+Killed (12). No survivors.
+
+read-write-paths
+  Common set gains ReadWritePaths = [ "/" ].
+  Killed: [Service] equality, extra ReadWritePaths=/.
+
+bind-paths
+  Common set gains BindPaths = [ "/" ].
+  Killed: [Service] equality, extra BindPaths=/.
+
+private-network-false
+  Common set gains PrivateNetwork = false.
+  Killed: [Service] equality, extra PrivateNetwork=false.
+
+ip-address-allow-any
+  Common set gains IPAddressAllow = [ "any" ].
+  Killed: [Service] equality, extra IPAddressAllow=any.
+
+device-allow
+  Common set gains DeviceAllow = [ "/dev/null rwm" ].
+  Killed: [Service] equality, extra DeviceAllow=/dev/null rwm.
+
+exec-start-post
+  Common set gains ExecStartPost = [ coreutils true ].
+  Killed: [Service] equality, extra ExecStartPost= line.
+
+ld-preload-env
+  Unit environment gains LD_PRELOAD=/tmp/libevil.so.
+  Killed: [Service] equality. Environment= lines 22, expected 21.
+  Extra line: Environment="LD_PRELOAD=/tmp/libevil.so".
+
+ctl-p-nonewprivileges-false
+  fugu-bot-ctl appends -p 'NoNewPrivileges=false'.
+  Killed: -p multiset differs. Extra payload NoNewPrivileges=false.
+
+ctl-p-read-write-paths
+  fugu-bot-ctl appends -p 'ReadWritePaths=/'.
+  Killed: -p multiset differs. Extra payload ReadWritePaths=/.
+
+af-netlink-on-shell-verify
+  Common RestrictAddressFamilies appends AF_NETLINK when the shell is enabled,
+  which is the pre-fix behavior. bwrapProfile still replaces that list, so the
+  shell service is unchanged and shell-mode verify gains AF_NETLINK.
+  Killed: shell fugu-bot-verify.service [Service] equality.
+  Extra line: RestrictAddressFamilies=AF_NETLINK.
+
+environment-file-tamper
+  When environmentFile is set, the unit renders
+  EnvironmentFile=/etc/fugu-bot/tampered.env instead of the configured path.
+  Killed: [Service] equality on the environmentFile variant.
+  Extra line: EnvironmentFile=/etc/fugu-bot/tampered.env.
+
+ctl-e-ld-preload
+  fugu-bot-ctl appends -E 'LD_PRELOAD=/tmp/libevil.so' before -E PATH.
+  Killed: -E multiset differs. Extra payload LD_PRELOAD=/tmp/libevil.so.
