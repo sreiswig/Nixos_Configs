@@ -64,7 +64,7 @@ upgrade:
 # VM Targets
 vm-sam-main:
 	nixos-rebuild build-vm --flake .#sam-main
-	./result/bin/run-sam_main-vm
+	./result/bin/run-sam_nixos-vm
 
 vm-framework13:
 	nixos-rebuild build-vm --flake .#framework13
@@ -72,7 +72,7 @@ vm-framework13:
 
 vm-aiserver:
 	nixos-rebuild build-vm --flake .#AIServer
-	./result/bin/run-AIServer-vm
+	./result/bin/run-AI_Server-vm
 
 vm-dad_nas:
 	nixos-rebuild build-vm --flake .#dad_nas
@@ -114,19 +114,19 @@ endef
 # incus_cloud is dry-run only (not a switch, vm, or full-build target).
 # The host list is read from the flake (nix eval --raw plus concatStringsSep, no jq),
 # so a new nixosConfiguration is picked up without editing this recipe.
+# When KVM is missing, non-VM checks are read the same way from
+# checks.x86_64-linux (everything except warehouse).
 # STRICT="$(STRICT)" on the recipe line passes a command-line or environment
 # STRICT through to the recipe shell explicitly.
 define VERIFY_LOCAL_SCRIPT
 set -euo pipefail
 hosts="$$(nix eval --raw .#nixosConfigurations --apply "cs: builtins.concatStringsSep \" \" (builtins.attrNames cs)")"
 if [ -z "$$hosts" ]; then echo "error: no nixosConfigurations found in the flake" >&2; exit 1; fi
-eval_checks=()
-for host in $$hosts; do eval_checks+=(".#checks.x86_64-linux.eval-nixos-$$host"); done
 warehouse_skip=""
 if [ ! -e /dev/kvm ]; then warehouse_skip="$$warehouse_skip /dev/kvm is missing."; fi
 features="$$(nix show-config | sed -n "/^system-features[[:space:]]*=/s/^system-features[[:space:]]*=[[:space:]]*//p")"
 if ! printf "%s\n" "$$features" | grep -Eq "(^|[^A-Za-z0-9_-])kvm([^A-Za-z0-9_-]|$$)"; then warehouse_skip="$$warehouse_skip nix show-config system-features has no kvm (value: $${features:-empty})."; fi
-if [ -n "$$warehouse_skip" ]; then echo "skip: warehouse VM test.$$warehouse_skip"; echo "skip: full nix flake check builds checks.x86_64-linux.warehouse, so this run uses: nix flake check --no-build"; echo "skip: not running: nix build .#checks.x86_64-linux.warehouse --print-build-logs"; echo "skip: Nix daemon system-features were not modified. Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and the warehouse VM test was skipped" >&2; exit 1; fi; echo "running flake checks that do not need KVM"; nix flake check --no-build; nix build --no-link "$${eval_checks[@]}" .#checks.x86_64-linux.warehouse-secret-paths; else nix flake check; nix build .#checks.x86_64-linux.warehouse --print-build-logs; fi
+if [ -n "$$warehouse_skip" ]; then echo "skip: warehouse VM test.$$warehouse_skip"; echo "skip: full nix flake check builds checks.x86_64-linux.warehouse, so this run uses: nix flake check --no-build"; echo "skip: not running: nix build .#checks.x86_64-linux.warehouse --print-build-logs"; echo "skip: Nix daemon system-features were not modified. Set STRICT=1 to fail this skip."; if [ "$${STRICT:-}" = 1 ]; then echo "error: STRICT=1 and the warehouse VM test was skipped" >&2; exit 1; fi; echo "running flake checks that do not need KVM"; nix flake check --no-build; check_names="$$(nix eval --raw .#checks.x86_64-linux --apply "cs: builtins.concatStringsSep \" \" (builtins.attrNames cs)")"; if [ -z "$$check_names" ]; then echo "error: no checks.x86_64-linux found in the flake" >&2; exit 1; fi; non_vm_checks=(); for check in $$check_names; do if [ "$$check" != warehouse ]; then non_vm_checks+=(".#checks.x86_64-linux.$$check"); fi; done; if [ $${#non_vm_checks[@]} -eq 0 ]; then echo "error: no non-VM checks found under checks.x86_64-linux" >&2; exit 1; fi; nix build --no-link "$${non_vm_checks[@]}"; else nix flake check; nix build .#checks.x86_64-linux.warehouse --print-build-logs; fi
 for host in $$hosts; do echo "dry-run toplevel: $$host"; nix build ".#nixosConfigurations.$$host.config.system.build.toplevel" --dry-run; done
 nix shell --inputs-from . nixpkgs#statix -c statix check
 bash scripts/spark/test-network-self-heal.sh
