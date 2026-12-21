@@ -53,7 +53,7 @@ Targets: `build-sam-main`, `build-framework13`, `build-aiserver`, `build-dad_nas
 6. `nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck scripts/spark/*.sh` (the scripts job)
 7. PowerShell parse of `scripts/windows/remote-hardening.ps1`, the same parser the scripts job uses
 
-`nix flake check` builds `checks.x86_64-linux.warehouse`. That test needs `/dev/kvm` and the word `kvm` in the `system-features` line from `nix show-config`. If either is missing, the target prints a `skip:` line and does not run those two builds. It runs `nix flake check --no-build` and then builds the other flake checks (`eval-nixos-*` and `warehouse-secret-paths`). `STRICT=1` makes that skip a failure. This command does not write `system-features` into the Nix daemon config.
+`nix flake check` builds `checks.x86_64-linux.warehouse`. That test needs `/dev/kvm` and the word `kvm` in the `system-features` line from `nix show-config`. If either is missing, the target prints a `skip:` line and does not run those two builds. It runs `nix flake check --no-build` and then dynamically builds every non-VM flake check: every attribute under `checks.x86_64-linux` except `warehouse`, including `eval-nixos-*`, `warehouse-secret-paths`, and `fugu-bot-eval`. Those names are read from the flake with `nix eval --raw`, the same way the host list is read from `nixosConfigurations`. `STRICT=1` makes that skip a failure. This command does not write `system-features` into the Nix daemon config.
 
 If `pwsh` is missing, step 7 prints a `skip:` line and continues. `STRICT=1` makes that skip a failure.
 
