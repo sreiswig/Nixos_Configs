@@ -6,6 +6,7 @@
     ../../modules/common
     ../../modules/desktop
     ../../modules/services/opentelemetry.nix
+    ../../modules/services/noca.nix
 
     # Local Configuration
     ./hardware-configuration.nix
@@ -28,6 +29,7 @@
   services.printing.enable = true;
   services.fprintd.enable = true;
   virtualisation.docker.enable = true;
+  services.noca.enable = true;
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
   # User Packages specific to this host.
@@ -42,6 +44,6 @@
     kdePackages.qtwayland
     zoom-us
   ];
-  
+
   system.stateVersion = "23.11";
 }

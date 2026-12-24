@@ -15,6 +15,7 @@ let
 in
 {
   grok-bot = final.callPackage ../pkgs/grok-bot { };
+  noca = final.callPackage ../pkgs/noca { };
   warehouse-load-health = final.callPackage ../pkgs/warehouse-load-health { };
   dbt-duckdb = dbtDuckdb;
   # withAdapters sets ignoreCollisions. dbt-core and the adapters each

@@ -27,6 +27,9 @@ Switch only when `make current-host` says `sam-main`. Steps are in
   is `23.11`, which is the original install of this laptop.
 - `services.fprintd` is on. Printing is on. Docker is on, and `sam` is
   in the `docker` group.
+- `services.noca` is on. The `noca` CLI and its operator-host tools are
+  in [noca.md](../noca.md). Gateway start, model keys, and the target
+  desktop are runtime steps after the switch.
 - Plasma 6 on SDDM, same desktop module as `sam-main`. This host does
   not enable Hyprland.
 
