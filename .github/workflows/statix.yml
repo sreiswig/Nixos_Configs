@@ -8,6 +8,12 @@ on:
     branches:
       - main
 
+# Cancel superseded pull-request runs only. Pushes to main share the
+# group, but cancel-in-progress is false, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
