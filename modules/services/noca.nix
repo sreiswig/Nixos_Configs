@@ -54,7 +54,6 @@ in
       pkgs.curl
       pkgs.gnutar
       pkgs.coreutils
-      pkgs.gh
     ];
 
     environment.sessionVariables = {
@@ -62,13 +61,13 @@ in
       NOCA_COSIGN_BIN = "${pkgs.cosign}/bin/cosign";
     };
 
-    # NOCA resolves docker, cosign, lsof, and gh from these paths only.
+    # NOCA resolves docker, cosign, and lsof from these paths only.
     # NixOS does not put those binaries in /usr/bin.
+    # tmpfiles L+ does not remove these links if the module is later disabled.
     systemd.tmpfiles.rules = [
       "L+ /usr/bin/docker - - - - ${dockerCli}"
       "L+ /usr/bin/cosign - - - - ${pkgs.cosign}/bin/cosign"
       "L+ /usr/bin/lsof - - - - ${pkgs.lsof}/bin/lsof"
-      "L+ /usr/bin/gh - - - - ${pkgs.gh}/bin/gh"
     ];
 
     # Linux credential store default is Secret Service. Unlock it with
