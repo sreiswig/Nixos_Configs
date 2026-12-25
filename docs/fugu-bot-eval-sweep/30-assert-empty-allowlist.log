@@ -1,0 +1,22 @@
+name: assert-empty-allowlist
+exit: 1
+seconds: 14.840
+note: Drops the empty-name conjunct of the shellAllowlist assertion.
+
+error: Cannot build '/nix/store/jsdhri4dx5gdprz992x5yxalbjv7hwq7-fugu-bot-eval.drv'.
+       > fugu-bot-eval: negative case emptyAllowlist: got:
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+this derivation will be built:
+  /nix/store/jsdhri4dx5gdprz992x5yxalbjv7hwq7-fugu-bot-eval.drv
+building '/nix/store/jsdhri4dx5gdprz992x5yxalbjv7hwq7-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/jsdhri4dx5gdprz992x5yxalbjv7hwq7-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/sq0crp1yb0r7g4wjbd36n8frkwkjx4ax-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: negative case emptyAllowlist: got:
+       For full logs, run:
+         nix log /nix/store/jsdhri4dx5gdprz992x5yxalbjv7hwq7-fugu-bot-eval.drv

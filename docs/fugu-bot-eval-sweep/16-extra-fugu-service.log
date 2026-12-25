@@ -1,0 +1,39 @@
+name: extra-fugu-service
+exit: 1
+seconds: 16.812
+note: Adds systemd.services.fugu-extra.
+
+error: Cannot build '/nix/store/x6s8xx26ra99vfcci8inaymir9p8b76s-fugu-bot-eval.drv'.
+       > fugu-bot-eval: strict fugu unit names differ
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 6 derivations will be built:
+  /nix/store/7313rl32k6dbk6acbj13r7s875rcf4lz-unit-fugu-extra.service.drv
+  /nix/store/4rciyw4vrkwr1mj2kysb3k6liygrpvhx-system-units.drv
+  /nix/store/8l767wv2vriiqlgvwsr5l46a93379nbc-system-units.drv
+  /nix/store/k3nlqk9s114aa3c864ilwnx3b93h4wyz-system-units.drv
+  /nix/store/qnymna6cnkfzhnqaiz6c3llqa083wjsg-system-units.drv
+  /nix/store/x6s8xx26ra99vfcci8inaymir9p8b76s-fugu-bot-eval.drv
+building '/nix/store/7313rl32k6dbk6acbj13r7s875rcf4lz-unit-fugu-extra.service.drv'...
+building '/nix/store/4rciyw4vrkwr1mj2kysb3k6liygrpvhx-system-units.drv'...
+building '/nix/store/8l767wv2vriiqlgvwsr5l46a93379nbc-system-units.drv'...
+building '/nix/store/k3nlqk9s114aa3c864ilwnx3b93h4wyz-system-units.drv'...
+building '/nix/store/qnymna6cnkfzhnqaiz6c3llqa083wjsg-system-units.drv'...
+building '/nix/store/x6s8xx26ra99vfcci8inaymir9p8b76s-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/x6s8xx26ra99vfcci8inaymir9p8b76s-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/nim7kbc6zscsyghf66zckw1qc8kxa6qy-fugu-bot-eval
+       Last 8 log lines:
+       > fugu-bot-eval: strict fugu unit names differ
+       > --- /dev/fd/63   2026-12-16 01:06:41.199780055 +0000
+       > +++ /dev/fd/62      2026-12-16 01:06:41.199780055 +0000
+       > @@ -2,3 +2,4 @@
+       >  fugu-bot-verify.timer
+       >  fugu-bot.service
+       >  fugu-bot.timer
+       > +fugu-extra.service
+       For full logs, run:
+         nix log /nix/store/x6s8xx26ra99vfcci8inaymir9p8b76s-fugu-bot-eval.drv

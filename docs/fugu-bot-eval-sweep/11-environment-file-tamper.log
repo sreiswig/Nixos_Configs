@@ -1,0 +1,45 @@
+name: environment-file-tamper
+exit: 1
+seconds: 17.680
+note: When environmentFile is set, the unit renders EnvironmentFile=/etc/fugu-bot/tampered.env.
+
+error: Cannot build '/nix/store/qp65s1xmrnvba4iirdy1nwvzqx79gjx0-fugu-bot-eval.drv'.
+       > fugu-bot-eval: /nix/store/vxbv77jyfvci6b7v1pi1srw6s4n5iw47-unit-fugu-bot.service/fugu-bot.service [Service] differs (Environment= lines: got 21, expected 21)
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 7 derivations will be built:
+  /nix/store/a1h2g9xhjsm13frhz94h7gi8g350bpld-unit-fugu-bot-verify.service.drv
+  /nix/store/jf3iqxv37rxbgl344daz1r4m4dzzq08k-unit-fugu-bot.service.drv
+  /nix/store/8j54h78igjq8m21lmqb6fv9k2d656hkr-system-units.drv
+  /nix/store/g44npq0nb6pmmwffzqzz3xafrp0gibhq-unit-fugu-bot-verify.service.drv
+  /nix/store/zy4inm4b4yzq1n4rkapgs0kkgvzaz022-unit-fugu-bot.service.drv
+  /nix/store/jkj3gvxpm3gy9skv5g1k6qk5nzv9ipkx-system-units.drv
+  /nix/store/qp65s1xmrnvba4iirdy1nwvzqx79gjx0-fugu-bot-eval.drv
+building '/nix/store/a1h2g9xhjsm13frhz94h7gi8g350bpld-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/g44npq0nb6pmmwffzqzz3xafrp0gibhq-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/jf3iqxv37rxbgl344daz1r4m4dzzq08k-unit-fugu-bot.service.drv'...
+building '/nix/store/zy4inm4b4yzq1n4rkapgs0kkgvzaz022-unit-fugu-bot.service.drv'...
+building '/nix/store/8j54h78igjq8m21lmqb6fv9k2d656hkr-system-units.drv'...
+building '/nix/store/jkj3gvxpm3gy9skv5g1k6qk5nzv9ipkx-system-units.drv'...
+building '/nix/store/qp65s1xmrnvba4iirdy1nwvzqx79gjx0-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/qp65s1xmrnvba4iirdy1nwvzqx79gjx0-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/rg4hm11w6iwcjadajc9z18npzl3qid81-fugu-bot-eval
+       Last 12 log lines:
+       > fugu-bot-eval: /nix/store/vxbv77jyfvci6b7v1pi1srw6s4n5iw47-unit-fugu-bot.service/fugu-bot.service [Service] differs (Environment= lines: got 21, expected 21)
+       > --- /dev/fd/63 2026-12-16 01:05:30.615496524 +0000
+       > +++ /dev/fd/62      2026-12-16 01:05:30.615496524 +0000
+       > @@ -21,7 +21,7 @@
+       >  Environment="TELEGRAM_ALLOWED_USER_IDS="
+       >  Environment="TELEGRAM_DRY_RUN=1"
+       >  Environment="TZDIR=/nix/store/3y4v0xwjyr7mv8k9qmp72qk6dhzcdd8s-tzdata-2026f/share/zoneinfo"
+       > -EnvironmentFile=/etc/fugu-bot/fugu-bot.env
+       > +EnvironmentFile=/etc/fugu-bot/tampered.env
+       >  ExecStart=/nix/store/g57zg1bh6jvpzvzdpn0x6dlkcdfh55wm-coreutils-9.12/bin/env FUGU_SHELL_ALLOW_UNSANDBOXED=0 /nix/store/5siklapckq2s5nkvz66s1ilb1fwp87hy-fugu-bot/bin/fugu-bot telegram
+       >  Group=fugu-bot
+       >  LockPersonality=true
+       For full logs, run:
+         nix log /nix/store/qp65s1xmrnvba4iirdy1nwvzqx79gjx0-fugu-bot-eval.drv

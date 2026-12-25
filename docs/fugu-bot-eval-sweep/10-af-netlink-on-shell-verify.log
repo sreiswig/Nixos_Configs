@@ -1,0 +1,40 @@
+name: af-netlink-on-shell-verify
+exit: 1
+seconds: 12.789
+note: Common RestrictAddressFamilies appends AF_NETLINK when the shell is enabled.
+
+error: Cannot build '/nix/store/1jzwvsx79wiag05277924lb2qqls0la1-fugu-bot-eval.drv'.
+       > fugu-bot-eval: /nix/store/46xpww62g1j9g5lajz8yqgranbdsr8lp-unit-fugu-bot-verify.service/fugu-bot-verify.service [Service] differs (Environment= lines: got 21, expected 21)
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+these 5 derivations will be built:
+  /nix/store/552nclp3yz9ljdf3584538jmggdx2yvr-unit-fugu-bot-verify.service.drv
+  /nix/store/8i06r0a9qzxxba6axqrhaymaik2rqc0w-system-units.drv
+  /nix/store/f6zk1kv7qhlk4nw3hsgns9imqqrj54wp-unit-fugu-bot-verify.service.drv
+  /nix/store/c2y7vf9kxhlwx8svgcipq3pa0x2xbc89-system-units.drv
+  /nix/store/1jzwvsx79wiag05277924lb2qqls0la1-fugu-bot-eval.drv
+building '/nix/store/552nclp3yz9ljdf3584538jmggdx2yvr-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/f6zk1kv7qhlk4nw3hsgns9imqqrj54wp-unit-fugu-bot-verify.service.drv'...
+building '/nix/store/8i06r0a9qzxxba6axqrhaymaik2rqc0w-system-units.drv'...
+building '/nix/store/c2y7vf9kxhlwx8svgcipq3pa0x2xbc89-system-units.drv'...
+building '/nix/store/1jzwvsx79wiag05277924lb2qqls0la1-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/1jzwvsx79wiag05277924lb2qqls0la1-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/zzgs8gflm08ynqf5hgi9a3v35ayhyi74-fugu-bot-eval
+       Last 11 log lines:
+       > fugu-bot-eval: /nix/store/46xpww62g1j9g5lajz8yqgranbdsr8lp-unit-fugu-bot-verify.service/fugu-bot-verify.service [Service] differs (Environment= lines: got 21, expected 21)
+       > --- /dev/fd/63   2026-12-16 01:05:12.907432309 +0000
+       > +++ /dev/fd/62      2026-12-16 01:05:12.907432309 +0000
+       > @@ -42,6 +42,7 @@
+       >  RemoveIPC=true
+       >  RestrictAddressFamilies=AF_INET
+       >  RestrictAddressFamilies=AF_INET6
+       > +RestrictAddressFamilies=AF_NETLINK
+       >  RestrictAddressFamilies=AF_UNIX
+       >  RestrictNamespaces=true
+       >  RestrictRealtime=true
+       For full logs, run:
+         nix log /nix/store/1jzwvsx79wiag05277924lb2qqls0la1-fugu-bot-eval.drv

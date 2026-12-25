@@ -1,0 +1,22 @@
+name: assert-relative-env-file
+exit: 1
+seconds: 13.939
+note: Drops the absolute-path conjunct of the environmentFile assertion.
+
+error: Cannot build '/nix/store/a6wr1ii3kz5f74qdd1vxsfcqy1kbcp2k-fugu-bot-eval.drv'.
+       > fugu-bot-eval: negative case relativeEnvFile: got:
+
+--- tail ---
+warning: Git tree '/agent/repos/Nixos_Configs' has uncommitted changes
+this derivation will be built:
+  /nix/store/a6wr1ii3kz5f74qdd1vxsfcqy1kbcp2k-fugu-bot-eval.drv
+building '/nix/store/a6wr1ii3kz5f74qdd1vxsfcqy1kbcp2k-fugu-bot-eval.drv'...
+❌ git+file:///agent/repos/Nixos_Configs#checks.x86_64-linux.fugu-bot-eval
+error: Cannot build '/nix/store/a6wr1ii3kz5f74qdd1vxsfcqy1kbcp2k-fugu-bot-eval.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/7kni085jz79hmh0gdyf4kzgz1f56p5bp-fugu-bot-eval
+       Last 1 log lines:
+       > fugu-bot-eval: negative case relativeEnvFile: got:
+       For full logs, run:
+         nix log /nix/store/a6wr1ii3kz5f74qdd1vxsfcqy1kbcp2k-fugu-bot-eval.drv
