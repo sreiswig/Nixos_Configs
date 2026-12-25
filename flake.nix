@@ -194,6 +194,46 @@
               echo ok > "$out"
             '';
 
+        # Pin AIServer Prometheus, Loki, and Grafana to loopback so trusted
+        # tailscale0 does not expose unauthenticated Prometheus or Loki.
+        # Reads Loki listen addresses from the generated configFile JSON.
+        # Instantiates the host config; does not build the system closure.
+        monitoring-loopback-eval =
+          let
+            inherit (nixpkgs) lib;
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./overlays/default.nix) ];
+              config.allowUnfree = true;
+            };
+            cfg = self.nixosConfigurations.AIServer.config;
+            lokiServer =
+              if cfg.services.loki.configuration != { } then
+                cfg.services.loki.configuration.server or { }
+              else
+                (builtins.fromJSON (builtins.readFile cfg.services.loki.configFile)).server or { };
+            failures =
+              lib.optional (cfg.services.prometheus.listenAddress != "127.0.0.1")
+                "AIServer services.prometheus.listenAddress is ${cfg.services.prometheus.listenAddress}"
+              ++ lib.optional (cfg.services.grafana.settings.server.http_addr != "127.0.0.1")
+                "AIServer services.grafana.settings.server.http_addr is ${cfg.services.grafana.settings.server.http_addr}"
+              ++ lib.optional ((lokiServer.http_listen_address or null) != "127.0.0.1")
+                "AIServer Loki http_listen_address is not 127.0.0.1"
+              ++ lib.optional ((lokiServer.grpc_listen_address or null) != "127.0.0.1")
+                "AIServer Loki grpc_listen_address is not 127.0.0.1";
+          in
+          pkgs.runCommand "monitoring-loopback-eval"
+            {
+              failures = lib.concatStringsSep "\n" failures;
+            }
+            ''
+              if [ -n "$failures" ]; then
+                printf '%s\n' "$failures" >&2
+                exit 1
+              fi
+              echo ok > "$out"
+            '';
+
         # Import the module on a minimal host without enabling it.
         noca-module-disabled =
           let
