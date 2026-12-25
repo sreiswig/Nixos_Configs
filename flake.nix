@@ -108,6 +108,143 @@
       };
 
       checks.${system} = evalChecks // {
+        # Build pkgs.noca so CI compiles the source pin, vendorHash, binary
+        # rename, and Cosign wrapper. Host eval checks only instantiate it.
+        noca-package =
+          let
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./overlays/default.nix) ];
+              config.allowUnfree = true;
+            };
+          in
+          pkgs.runCommand "noca-package" { inherit (pkgs) noca; } ''
+            version="$("$noca/bin/noca" version)"
+            printf '%s\n' "$version" | grep -F 'noca 0.0.2 (commit: 0807956d52a0da2664259973ceb5d1e9122dd00f'
+            grep -F 'NOCA_COSIGN_BIN' "$noca/bin/noca"
+            echo ok > "$out"
+          '';
+
+        # Pin framework13 NOCA enablement, groups, /usr/bin links, firewall
+        # ports, and the absence of noca systemd units. Other hosts must
+        # leave the module off and must not gain the /usr/bin/docker link.
+        noca-eval =
+          let
+            inherit (nixpkgs) lib;
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./overlays/default.nix) ];
+              config.allowUnfree = true;
+            };
+            fw = self.nixosConfigurations.framework13;
+            others = lib.removeAttrs self.nixosConfigurations [ "framework13" ];
+            expectedLinks = [
+              "L+ /usr/bin/docker - - - - ${fw.config.virtualisation.docker.package}/bin/docker"
+              "L+ /usr/bin/cosign - - - - ${pkgs.cosign}/bin/cosign"
+              "L+ /usr/bin/lsof - - - - ${pkgs.lsof}/bin/lsof"
+            ];
+            usrBinLinks = lib.filter (rule: lib.hasInfix "/usr/bin/" rule) fw.config.systemd.tmpfiles.rules;
+            nocaUnits = lib.filter (name: lib.hasInfix "noca" name) (
+              lib.attrNames fw.config.systemd.services ++ lib.attrNames fw.config.systemd.user.services
+            );
+            otherFailures = lib.concatMap (
+              name:
+              let
+                cfg = others.${name};
+                enabled = cfg.config.services ? noca && cfg.config.services.noca.enable;
+                dockerLink = lib.any (rule: lib.hasInfix "/usr/bin/docker" rule) cfg.config.systemd.tmpfiles.rules;
+              in
+              lib.optional enabled "${name} has services.noca.enable"
+              ++ lib.optional dockerLink "${name} has a /usr/bin/docker tmpfiles link"
+            ) (lib.attrNames others);
+            failures =
+              lib.optional (!fw.config.services.noca.enable) "framework13 services.noca.enable is false"
+              ++ lib.optional (
+                !(lib.elem "docker" fw.config.users.users.sam.extraGroups)
+              ) "framework13 sam is missing docker"
+              ++ lib.optional (
+                !(lib.elem "kvm" fw.config.users.users.sam.extraGroups)
+              ) "framework13 sam is missing kvm"
+              ++ lib.optional (
+                lib.sort lib.lessThan usrBinLinks != lib.sort lib.lessThan expectedLinks
+              ) "framework13 /usr/bin tmpfiles links differ"
+              ++ lib.optional (!fw.config.networking.firewall.enable) "framework13 firewall is disabled"
+              ++ lib.optional (
+                fw.config.networking.firewall.allowedTCPPorts != [ 22 ]
+              ) "framework13 allowedTCPPorts changed"
+              ++ lib.optional (
+                fw.config.networking.firewall.allowedUDPPorts != [ ]
+              ) "framework13 allowedUDPPorts changed"
+              ++ lib.optional (nocaUnits != [ ]) "framework13 has noca systemd units"
+              ++ otherFailures;
+          in
+          pkgs.runCommand "noca-eval"
+            {
+              failures = lib.concatStringsSep "\n" failures;
+              expectedLinks = lib.concatStringsSep "\n" expectedLinks;
+              usrBinLinks = lib.concatStringsSep "\n" usrBinLinks;
+            }
+            ''
+              if [ -n "$failures" ]; then
+                printf '%s\n' "$failures" >&2
+                printf 'expected /usr/bin links:\n%s\n' "$expectedLinks" >&2
+                printf 'got /usr/bin links:\n%s\n' "$usrBinLinks" >&2
+                exit 1
+              fi
+              echo ok > "$out"
+            '';
+
+        # Import the module on a minimal host without enabling it.
+        noca-module-disabled =
+          let
+            inherit (nixpkgs) lib;
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./overlays/default.nix) ];
+              config.allowUnfree = true;
+            };
+            sys = lib.nixosSystem {
+              inherit system;
+              modules = [
+                ./modules/services/noca.nix
+                (
+                  _:
+                  {
+                    boot.loader.grub.enable = false;
+                    fileSystems."/" = {
+                      device = "none";
+                      fsType = "tmpfs";
+                    };
+                    system.stateVersion = "24.11";
+                    users.users.sam.isNormalUser = true;
+                    nixpkgs.overlays = [ (import ./overlays/default.nix) ];
+                  }
+                )
+              ];
+            };
+            packageNames = map (pkg: pkg.pname or pkg.name or "") sys.config.environment.systemPackages;
+            moduleLinks = lib.filter (
+              rule:
+              lib.hasInfix "/usr/bin/docker" rule
+              || lib.hasInfix "/usr/bin/cosign" rule
+              || lib.hasInfix "/usr/bin/lsof" rule
+            ) sys.config.systemd.tmpfiles.rules;
+            failures =
+              lib.optional sys.config.services.noca.enable "disabled module evaluated enable = true"
+              ++ lib.optional (lib.any (
+                name: lib.hasPrefix "noca" name
+              ) packageNames) "disabled module installed noca"
+              ++ lib.optional (moduleLinks != [ ]) "disabled module added /usr/bin tmpfiles links"
+              ++ lib.optional sys.config.services.gnome.gnome-keyring.enable "disabled module enabled GNOME Keyring";
+          in
+          pkgs.runCommand "noca-module-disabled" { failures = lib.concatStringsSep "\n" failures; } ''
+            if [ -n "$failures" ]; then
+              printf '%s\n' "$failures" >&2
+              exit 1
+            fi
+            echo ok > "$out"
+          '';
+
         warehouse =
         let
           pkgs = import nixpkgs {

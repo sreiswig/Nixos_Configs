@@ -49,7 +49,7 @@ installing onto the real disk. The Makefile target names are
 - `flake.nix` — inputs and `nixosConfigurations`
 - `hosts/<name>/` — hardware and host-only settings
 - `modules/` — shared NixOS modules, Home Manager, services
-- `pkgs/` — packages this flake builds (`grok-bot`)
+- `pkgs/` — packages this flake builds (`grok-bot`, `noca`)
 - `docs/` — inventory and operator notes
 - `.github/workflows/ci.yml` — `nix flake check` and dry-run builds
 
@@ -59,6 +59,7 @@ installing onto the real disk. The Makefile target names are
 - [Hosts](docs/hosts.md) — flake attribute, hostname, and whether to switch it
 - [Rebuild](docs/rebuild.md) — dry-run, `nixos-rebuild test`, then switch
 - [Workstation runbook](docs/runbooks/workstation.md) — sam-main and framework13
+- [NOCA](docs/noca.md) — operator-host CLI on framework13
 - [Homelab runbook](docs/runbooks/homelab.md) — AIServer, dad_nas, asus_rog_1070
 - [Remote access](docs/remote-access/README.md) — Tailscale self-heal for AIServer, Spark, and Windows
 - [Hardware inventory convention](docs/hardware-inventory.md) — how we record exact hardware
