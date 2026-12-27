@@ -105,7 +105,7 @@ in
             };
             exporters = {
               debug = {
-                verbosity = "detailed";
+                verbosity = "basic";
               };
               prometheus = {
                 endpoint = "127.0.0.1:8889";
@@ -119,10 +119,7 @@ in
                 metrics = {
                   receivers = [ "otlp" ];
                   processors = [ "batch" ];
-                  exporters = [
-                    "debug"
-                    "prometheus"
-                  ];
+                  exporters = [ "prometheus" ];
                 };
                 traces = {
                   receivers = [ "otlp" ];
@@ -132,18 +129,17 @@ in
                 logs = {
                   receivers = [ "otlp" ];
                   processors = [ "batch" ];
-                  exporters = [
-                    "debug"
-                    "loki"
-                  ];
+                  exporters = [ "loki" ];
                 };
               };
             };
           };
     };
 
-    # Open firewall ports if server
-    networking.firewall.allowedTCPPorts = mkIf (cfg.role == "server") [
+    # Open OTLP ports on tailscale0 only when this host is the server.
+    # Global allowedTCPPorts would expose the unauthenticated collector
+    # on every interface, including the LAN.
+    networking.firewall.interfaces."tailscale0".allowedTCPPorts = mkIf (cfg.role == "server") [
       4317
       4318
     ];

@@ -245,6 +245,59 @@
             echo ok > "$out"
           '';
 
+        # Pin AIServer OTLP ports off the global firewall list and onto
+        # tailscale0. Instantiates the host config; does not build the
+        # system closure. AIServer currently leaves the collector disabled,
+        # so this also evaluates the same host with the server role enabled
+        # and applies the same port pins there.
+        otel-firewall-eval =
+          let
+            inherit (nixpkgs) lib;
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./overlays/default.nix) ];
+              config.allowUnfree = true;
+            };
+            host = self.nixosConfigurations.AIServer;
+            cfg = host.config;
+            serverCfg =
+              (host.extendModules {
+                modules = [
+                  {
+                    services.my-opentelemetry.enable = lib.mkForce true;
+                    services.my-opentelemetry.role = lib.mkForce "server";
+                  }
+                ];
+              }).config;
+            portFailures =
+              name: c:
+              let
+                globalPorts = c.networking.firewall.allowedTCPPorts;
+                tsPorts = c.networking.firewall.interfaces."tailscale0".allowedTCPPorts or [ ];
+              in
+              lib.optional (lib.elem 4317 globalPorts) "${name}: 4317 is in networking.firewall.allowedTCPPorts"
+              ++ lib.optional (lib.elem 4318 globalPorts) "${name}: 4318 is in networking.firewall.allowedTCPPorts"
+              ++ lib.optional (!(lib.elem 4317 tsPorts)) "${name}: 4317 is missing from networking.firewall.interfaces.\"tailscale0\".allowedTCPPorts"
+              ++ lib.optional (!(lib.elem 4318 tsPorts)) "${name}: 4318 is missing from networking.firewall.interfaces.\"tailscale0\".allowedTCPPorts";
+            liveGlobalFailures =
+              lib.optional (lib.elem 4317 cfg.networking.firewall.allowedTCPPorts)
+                "AIServer: 4317 is in networking.firewall.allowedTCPPorts"
+              ++ lib.optional (lib.elem 4318 cfg.networking.firewall.allowedTCPPorts)
+                "AIServer: 4318 is in networking.firewall.allowedTCPPorts";
+            failures = liveGlobalFailures ++ portFailures "AIServer server role" serverCfg;
+          in
+          pkgs.runCommand "otel-firewall-eval"
+            {
+              failures = lib.concatStringsSep "\n" failures;
+            }
+            ''
+              if [ -n "$failures" ]; then
+                printf '%s\n' "$failures" >&2
+                exit 1
+              fi
+              echo ok > "$out"
+            '';
+
         warehouse =
         let
           pkgs = import nixpkgs {
