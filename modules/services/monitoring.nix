@@ -30,6 +30,7 @@ in
   config = mkIf cfg.enable {
     services.prometheus = {
       enable = true;
+      listenAddress = "127.0.0.1";
       port = 9090;
       scrapeConfigs = [
         {
@@ -49,6 +50,8 @@ in
         builtins.toJSON {
           auth_enabled = false;
           server = {
+            http_listen_address = "127.0.0.1";
+            grpc_listen_address = "127.0.0.1";
             http_listen_port = 3100;
           };
           common = {
